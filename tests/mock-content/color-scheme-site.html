@@ -1,15 +1,21 @@
 <!DOCTYPE html>
 <html>
   <head>
-    <title>This page has light and dark styles</title>
+    <title>This page has light and dark styles, and reduced-motion styles</title>
     <style>
       body { background: rgb(255, 255, 255); }
       @media (prefers-color-scheme: dark) {
         body { background: rgb(17, 17, 17); color: rgb(238, 238, 238); }
       }
+      /* top-right marker: red normally, green when reduced motion is preferred */
+      #motion { position: fixed; top: 0; right: 0; width: 10px; height: 10px; background: rgb(255, 0, 0); }
+      @media (prefers-reduced-motion: reduce) {
+        #motion { background: rgb(0, 128, 0); }
+      }
     </style>
   </head>
   <body>
+    <div id="motion"></div>
     Hello this is some content!
   </body>
 </html>
