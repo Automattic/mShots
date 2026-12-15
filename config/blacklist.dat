@@ -1,9 +1,71 @@
 # This is the blacklist config file for mShots.JS
-# List IPv4 addresses, e.g. xxx.xxx.xxx.xxx
-# List IPv4 masked subnets, e.g. xxx.xxx.xxx.xxx/xx
-# List domain names
-127.0.0.1
+#
+# One entry per line; blank lines and lines starting with # are ignored.
+#   IPv4 or IPv6 address       e.g. 192.0.2.1, 2001:db8::1
+#   IPv4 or IPv6 CIDR subnet   e.g. 192.0.2.0/24, 2001:db8::/32
+#   Hostname (exact match, case-insensitive, trailing dot ignored)
+#
+# IPv4 rules also match the IPv4-mapped IPv6 form (::ffff:a.b.c.d), and addresses in the
+# well-known NAT64 prefix 64:ff9b::/96 are checked by the IPv4 address they embed.
+#
+# A reload with any invalid line is rejected and the previous rules stay in force.
+#
+# WARNING: the special-purpose ranges below are what stop snapshots reaching loopback,
+# private networks and cloud metadata services. Keep them in every deployed copy of this file.
+
+# --- IPv4 special-purpose ranges (RFC 6890 and successors) ---
+# "this network"
+0.0.0.0/8
+# private (RFC 1918)
+10.0.0.0/8
+172.16.0.0/12
+192.168.0.0/16
+# shared address space / carrier-grade NAT
+100.64.0.0/10
+# loopback
 127.0.0.0/8
+# link-local, incl. cloud metadata at 169.254.169.254
+169.254.0.0/16
+# IETF protocol assignments
+192.0.0.0/24
+# documentation
+192.0.2.0/24
+198.51.100.0/24
+203.0.113.0/24
+# 6to4 relay anycast (deprecated)
+192.88.99.0/24
+# benchmarking
+198.18.0.0/15
+# multicast
+224.0.0.0/4
+# reserved and limited broadcast
+240.0.0.0/4
+
+# --- IPv6 special-purpose ranges ---
+# unspecified, loopback and IPv4-compatible
+::/96
+# SIIT IPv4-translated (RFC 2765)
+::ffff:0:0:0/96
+# local-use NAT64 (RFC 8215); the embedded IPv4 position is operator-defined, so block it all
+64:ff9b:1::/48
+# discard-only
+100::/64
+# IETF protocol assignments, incl. Teredo and benchmarking
+2001::/23
+# documentation
+2001:db8::/32
+3fff::/20
+# 6to4, embeds an arbitrary IPv4 address
+2002::/16
+# unique local
+fc00::/7
+# link-local
+fe80::/10
+# site-local (deprecated)
+fec0::/10
+# multicast
+ff00::/8
+
+# --- Hostnames ---
 # no stats logging for snapshots
 pixel.wp.com
-
