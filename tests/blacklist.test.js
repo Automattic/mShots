@@ -50,7 +50,7 @@ function loadConfigFrom(content, module = blacklist) {
 }
 
 beforeAll(async () => {
-  // The shipped config must parse cleanly: the special-purpose ranges below live in it
+  // The shipped config must parse cleanly
   expect(await loadConfig()).toBeNull();
 });
 
@@ -80,6 +80,9 @@ describe("allowAddress", () => {
     "::ffff:a9fe:a9fe",
     "::ffff:0:127.0.0.1",
     "64:ff9b::7f00:1",
+    "64:ff9b::7f00:1%eth0",
+    "64:ff9b::127.0.0.1%eth0",
+    "64:ff9b:0:0:0:0:127.0.0.1%eth0",
     "64:ff9b::10.0.0.1",
     "64:ff9b::a9fe:a9fe",
     "64:ff9b:1::1",
@@ -91,6 +94,7 @@ describe("allowAddress", () => {
     "fc00::1",
     "fd12:3456::1",
     "fe80::1",
+    "fe80::1%eth0",
     "ff02::1",
     "not-an-ip",
     "",
@@ -203,6 +207,8 @@ describe("allowHost", () => {
     ["AAAA times out", ["8.8.8.8"], dns.TIMEOUT],
     ["A fails", dns.SERVFAIL, ["2001:4860:4860::8888"]],
     ["A is refused", dns.REFUSED, ["2001:4860:4860::8888"]],
+    ["AAAA is NXDOMAIN but A answers", ["8.8.8.8"], dns.NOTFOUND],
+    ["A is NXDOMAIN but AAAA answers", dns.NOTFOUND, ["2001:4860:4860::8888"]],
   ])("rejects a host when the lookup is incomplete (%s)", async (_, v4, v6) => {
     mockDns(v4, v6);
     expect(await allowHost("http://example.com/")).toEqual(HOST_NO_DNS);
@@ -271,10 +277,24 @@ describe("configured rules", () => {
     expect(await allowHost("http://not-blocked.example/")).toEqual(SUCCESS);
   });
 
-  test("blocks nothing beyond what the config lists", () => {
-    // Special-purpose ranges come from the config file, not the code
-    expect(blacklist.allowAddress("10.0.0.1")).toEqual(SUCCESS);
-    expect(blacklist.allowAddress("::1")).toEqual(SUCCESS);
+  test.each(["10.0.0.1", "127.0.0.1", "169.254.169.254", "::1", "fd00::1", "64:ff9b::a9fe:a9fe"])(
+    "always blocks special-purpose address %s, whatever the config lists",
+    (address) => {
+      expect(blacklist.allowAddress(address)).toEqual(HOST_IP_BLACKLISTED);
+    }
+  );
+
+  test("applies a configured NAT64 subnet to NAT64 addresses", async () => {
+    expect(await loadConfigFrom("64:ff9b::/96\n")).toBeNull();
+    expect(blacklist.allowAddress("64:ff9b::808:808")).toEqual(HOST_IP_BLACKLISTED);
+    expect(blacklist.allowAddress("8.8.8.8")).toEqual(SUCCESS);
+  });
+
+  test("applies a configured NAT64 address before unpacking it", async () => {
+    expect(await loadConfigFrom("64:ff9b::101:101\n")).toBeNull();
+    expect(blacklist.allowAddress("64:ff9b::101:101")).toEqual(HOST_IP_BLACKLISTED);
+    expect(blacklist.allowAddress("64:ff9b::808:808")).toEqual(SUCCESS);
+    expect(blacklist.allowAddress("1.1.1.1")).toEqual(SUCCESS);
   });
 
   test("a valid reload replaces the previous rules", async () => {
