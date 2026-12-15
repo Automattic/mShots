@@ -82,7 +82,14 @@ class MshotsTest extends \PHPUnit\Framework\TestCase {
 			// https://shkspr.mobi/blog/2018/12/using-the-wordpress-mshots-screenshot-api/
 			[ '/mshots/v1/https%3A%2F%2Ftwitter.com%2FJennyVass%2Fstatus%2F1067855777040338944?w=800', '/opt/mshots/public_html/thumbnails/465/465806fbb3547c258cfa20becfef6e08f41c233b/3bdc1867dd156a7c3d63a894557592bc.jpg' ],
 			// A gravatar example:
-			[ '/mshots/v1/http%3A%2F%2Fcentrodelahoya.es', '/opt/mshots/public_html/thumbnails/9c2/9c2aba28f0d90f31dace1cf44f078ef8a084f07b/b633ca3b16327c692df17133f00d6554.jpg' ]
+			[ '/mshots/v1/http%3A%2F%2Fcentrodelahoya.es', '/opt/mshots/public_html/thumbnails/9c2/9c2aba28f0d90f31dace1cf44f078ef8a084f07b/b633ca3b16327c692df17133f00d6554.jpg' ],
+			// Mixed-case hosts share the lowercase host directory; tests/filename.test.js checks the
+			// worker accepts these same paths
+			[ '/mshots/v1/WordPress.com', '/opt/mshots/public_html/thumbnails/875/8751a27a0b7ea911b1fd202d34602123df995951/1253e31ef254e1a0241733e3cdd2d18e.jpg' ],
+			[ '/mshots/v1/http%3A%2F%2FWWW.Example.COM%2FSome%2FPath', '/opt/mshots/public_html/thumbnails/068/068503358dddd23cf6cf00f5d6ad9a45cd0a8e03/4f0ba9f4aa556cd041bcadfa9b0d4cdb.jpg' ],
+			[ '/mshots/v1/https%3A%2F%2FExample.com%3A8443%2F?vpw=333&color_scheme=dark', '/opt/mshots/public_html/thumbnails/073/073b42e06b0853df0001c89787d4978d5f63bd0b/095856909f0ced4d6f400782f84217c2_333x960_dark.jpg' ],
+			// strtolower() only lowercases ASCII, so the Ü is kept
+			[ '/mshots/v1/http%3A%2F%2FB%C3%9CCHER.de%2F', '/opt/mshots/public_html/thumbnails/4b2/4b275039225b807de131a6c305bd9c18d5772be9/d064dfde2b3c60b380702d82806751a7.jpg' ],
 		];
 	}
 
