@@ -88,13 +88,15 @@ test("add_to_queue: should create a snapshot", async () => {
   expect(fs.statSync(tempFile).size).toBeGreaterThan(0);
 });
 
-// Reads the colour of the screenshot's top-left pixel
-async function topLeftPixel( file ) {
-  const { data } = await sharp( file ).extract( { left: 0, top: 0, width: 1, height: 1 } ).raw().toBuffer( { resolveWithObject: true } );
+// Reads the colour of the screenshot's pixel at ( left, top )
+async function pixelAt( file, left = 0, top = 0 ) {
+  const { data } = await sharp( file ).extract( { left, top, width: 1, height: 1 } ).raw().toBuffer( { resolveWithObject: true } );
   return [ data[0], data[1], data[2] ];
 }
 
-test("add_to_queue: should render the page's light styles by default and its dark styles for colorScheme dark", async () => {
+const REDUCED_MOTION = [ 0, 128, 0 ];
+
+test("add_to_queue: should render the page's light styles by default and its dark styles for colorScheme dark, with reduced motion in both", async () => {
   const site = {
     url: "http://127.0.0.1:3000/color-scheme-site.html",
     file: tempFile,
@@ -104,14 +106,17 @@ test("add_to_queue: should render the page's light styles by default and its dar
   };
 
   await getSnapshotResult( site );
-  expect( await topLeftPixel( tempFile ) ).toEqual( [ 255, 255, 255 ] );
+  expect( await pixelAt( tempFile ) ).toEqual( [ 255, 255, 255 ] );
+  expect( await pixelAt( tempFile, site.width - 1 ) ).toEqual( REDUCED_MOTION );
   expect( colorSchemeHint ).toBeUndefined();
 
   // a separate file, since sharp caches what it read from the first one
   const darkFile = tmp.fileSync().name;
   try {
     await getSnapshotResult( { ...site, file: darkFile, colorScheme: "dark" } );
-    expect( await topLeftPixel( darkFile ) ).toEqual( [ 17, 17, 17 ] );
+    // both media features must apply together
+    expect( await pixelAt( darkFile ) ).toEqual( [ 17, 17, 17 ] );
+    expect( await pixelAt( darkFile, site.width - 1 ) ).toEqual( REDUCED_MOTION );
     expect( colorSchemeHint ).toEqual( '"dark"' );
   } finally {
     fs.unlinkSync( darkFile );
