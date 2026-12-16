@@ -1,0 +1,50 @@
+const { EventEmitter } = require("events");
+const twitter = require("../lib/twitter.js");
+
+const TWEET_URL = "https://platform.twitter.com/embed/index.html?id=1";
+const TWEET_INFO_URL = "https://cdn.syndication.twimg.com/tweet-result?id=1";
+
+const fakeRequest = (url) => ({ url: () => url });
+
+// Just enough of a puppeteer Page for takeTweetScreenshot()
+function fakePage(afterTweetInfo) {
+	const page = new EventEmitter();
+	page.goto = async () => {
+		page.emit("response", { request: () => fakeRequest(TWEET_INFO_URL) });
+		afterTweetInfo(page);
+		return { ok: () => true };
+	};
+	page.$$ = async () => [{ screenshot: async () => {} }];
+	return page;
+}
+
+async function takeScreenshot(page) {
+	return twitter.takeTweetScreenshot({
+		page,
+		url: TWEET_URL,
+		filename: "/tmp/tweet.jpg",
+		logger: { error() {}, debug() {} },
+		makeDirIfRequired() {},
+	});
+}
+
+test("takeTweetScreenshot doesn't wait for requests that failed", async () => {
+	const page = fakePage((page) => {
+		const request = fakeRequest("https://example.com/analytics");
+		page.emit("request", request);
+		page.emit("requestfailed", request);
+	});
+	const start = Date.now();
+	expect(await takeScreenshot(page)).toBe(true);
+	// well under the 15s timeout
+	expect(Date.now() - start).toBeLessThan(5000);
+}, 20000);
+
+test("takeTweetScreenshot waits for requests that get a response", async () => {
+	const page = fakePage((page) => {
+		const request = fakeRequest("https://example.com/image.png");
+		page.emit("request", request);
+		page.emit("response", { request: () => request });
+	});
+	expect(await takeScreenshot(page)).toBe(true);
+}, 20000);
