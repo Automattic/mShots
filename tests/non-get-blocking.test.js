@@ -26,6 +26,10 @@ const PAGES = {
 		fetch('/sink/fetch-post', { method: 'POST', body: 'x' }).catch(() => {});
 		navigator.sendBeacon('/sink/beacon', 'x');
 	</script>`,
+	// OPTIONS is allowed for CORS preflights, but not with a body
+	"/options.html": `<script>
+		fetch('/sink/options', { method: 'OPTIONS', body: 'x' }).catch(() => {});
+	</script>`,
 	// from a popup, and a service worker it registers
 	"/popup.html": `<script>window.open('/popup-target.html');</script>`,
 	"/popup-target.html": `<script>
@@ -127,6 +131,7 @@ const nonGets = () => received.filter((r) => !r.startsWith("GET ") && !r.startsW
 
 test.each([
 	"/page-post.html",
+	"/options.html",
 	"/popup.html",
 	"/shared-worker.html",
 	"/unload-beacon.html",
