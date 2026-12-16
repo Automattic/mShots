@@ -36,6 +36,11 @@ app.use((req, res, next) => {
 	next();
 });
 app.get("/page-:mode.html", (req, res) => res.type("text/html").send(PAGE));
+// a page whose closing beacon is redirected after a delay, and a page with no non-GET requests
+app.get("/late-first.html", (req, res) => res.type("text/html").send(
+	"<script>addEventListener('pagehide', () => navigator.sendBeacon('/slow-redirect', 'x'));</script>"));
+app.get("/late-second.html", (req, res) => res.type("text/html").send("<p>quiet</p>"));
+app.all("/slow-redirect", (req, res) => setTimeout(() => res.redirect(307, "/sink/late"), 1500));
 app.all("/sink/*path", (req, res) => res.send("ok"));
 
 let staticServer;
@@ -103,4 +108,20 @@ describe.each([
 		const late = lines.filter((line) => line.endsWith("(finished)"));
 		expect(Number(summary.match(/total=(\d+)/)[1]) + late.length).toEqual(4);
 	}, 15000);
+
+	(mode === "NONE" ? test : test.skip)("counts a late request for the snapshot that sent it", async () => {
+		const logStart = fs.existsSync("logs/mshots.log") ? fs.statSync("logs/mshots.log").size : 0;
+		await new Promise((resolve) => {
+			mockSend.mockImplementationOnce(() => {}).mockImplementationOnce(resolve);
+			snapshot.add_to_queue({ url: `${BASE}/late-first.html`, file: tempFile, width: 1280, height: 720 });
+			snapshot.add_to_queue({ url: `${BASE}/late-second.html`, file: tempFile, width: 1280, height: 720 });
+		});
+		await new Promise((r) => setTimeout(r, 1000));
+		expect(nonGets()).toEqual(["POST /sink/late", "POST /slow-redirect"]);
+
+		const lines = fs.readFileSync("logs/mshots.log").subarray(logStart).toString("utf8").split("\n")
+			.filter((line) => line.includes("NON_GET_"));
+		expect(lines.filter((line) => line.includes("late-second.html"))).toEqual([]);
+		expect(lines.filter((line) => line.endsWith(`snapshot=${BASE}/late-first.html (finished)`)).length).toEqual(2);
+	}, 20000);
 });
