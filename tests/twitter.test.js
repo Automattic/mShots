@@ -5,10 +5,10 @@ const TWEET_URL = "https://platform.twitter.com/embed/index.html?id=1";
 const TWEET_INFO_URL = "https://cdn.syndication.twimg.com/tweet-result?id=1";
 
 let nextRequestId = 0;
-// Requests without network events have their interception id as their id
+// Requests without network events have no initiator
 const fakeRequest = (url, { uninstrumented = false } = {}) => {
 	const id = `${++nextRequestId}`;
-	return { url: () => url, id, _interceptionId: uninstrumented ? id : `interception-job-${id}` };
+	return { url: () => url, id, initiator: () => (uninstrumented ? undefined : { type: "other" }) };
 };
 
 // Just enough of a puppeteer Page for takeTweetScreenshot()
@@ -45,14 +45,11 @@ test("takeTweetScreenshot doesn't wait for requests that failed", async () => {
 	expect(Date.now() - start).toBeLessThan(5000);
 }, 20000);
 
-test.each([
-	["with ids", () => fakeRequest("https://example.com/image.png")],
-	["without ids", () => ({ url: () => "https://example.com/image.png" })],
-])("takeTweetScreenshot waits for requests that get a response (%s)", async (_, makeRequest) => {
+test("takeTweetScreenshot waits for requests that get a response", async () => {
 	let responseAt = Infinity;
 	let screenshotAt = 0;
 	const page = fakePage((page) => {
-		const request = makeRequest();
+		const request = fakeRequest("https://example.com/image.png");
 		page.emit("request", request);
 		setTimeout(() => {
 			responseAt = Date.now();
