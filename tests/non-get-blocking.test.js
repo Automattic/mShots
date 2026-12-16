@@ -3,6 +3,7 @@
 jest.mock("../lib/blacklist.js", () => ({
   loadConfig() {},
   allowHost(url, callback) {
+    if (url.includes("/broken/")) throw new Error("lookup failed");
     callback(url.includes("/denied/") ? 2 : 0);
   },
 }));
@@ -73,6 +74,10 @@ const PAGES = {
 	// a request sent while the page closes still goes through the blacklist
 	"/unload-denied.html": `<script>
 		addEventListener('pagehide', () => fetch('/denied/pagehide', { keepalive: true }));
+	</script>`,
+	// a request sent while the page closes, whose check fails
+	"/unload-broken.html": `<script>
+		addEventListener('pagehide', () => fetch('/broken/pagehide', { keepalive: true }));
 	</script>`,
 	// reports whether dedicated workers, nested and module ones included, see WebSocket
 	"/worker-apis.html": `<script>
@@ -297,6 +302,14 @@ test("bot-check requests are checked against the origin that sent them",  async 
 		"POST /cdn-cgi/challenge-platform/h/b/srcdoc",
 	]);
 }, 15000);
+
+test("a request whose check fails is not sent, and later snapshots still work", async () => {
+	await snap("/unload-broken.html");
+	expect(received.filter((r) => r.includes("/broken/"))).toEqual([]);
+	const result = await snap("/iframe.html");
+	expect(result.payload.status).toEqual(0);
+	expect(received).toContain("GET /sink/iframe-ran?");
+}, 20000);
 
 test("cross-origin iframes still load, with the same APIs as the page", async () => {
 	await snap("/iframe.html");
