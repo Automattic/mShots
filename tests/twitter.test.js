@@ -98,3 +98,17 @@ test("takeTweetScreenshot waits for a request that starts after the others finis
 	expect(await takeScreenshot(page)).toBe(true);
 	expect(screenshotAt).toBeGreaterThanOrEqual(lateResponseAt);
 }, 20000);
+
+test("takeTweetScreenshot doesn't wait forever for a second tweet info request", async () => {
+	const page = fakePage((page) => {
+		setTimeout(() => {
+			const again = fakeRequest(TWEET_INFO_URL);
+			page.emit("request", again);
+			setTimeout(() => page.emit("response", { request: () => again }), 300);
+		}, 500);
+	});
+	const start = Date.now();
+	expect(await takeScreenshot(page)).toBe(true);
+	// well under the 15s timeout
+	expect(Date.now() - start).toBeLessThan(5000);
+}, 20000);
