@@ -14,12 +14,13 @@ const express = require("express");
 const PORT = 3002;
 const BASE = `http://localhost:${PORT}`;
 
-// one non-GET subresource request, then a non-GET navigation, then a beacon
+// two non-GET subresource requests (one with a fragment), then a non-GET navigation, then a beacon
 // sent while the page closes
 const PAGE = `<html><body>
 	<form id="f" method="POST" action="/sink/form"><input name="u" value="x"></form>
 	<script>
 		fetch('/sink/fetch-post', { method: 'POST', body: 'x' }).catch(() => {});
+		fetch('/sink/fetch-post#fragment', { method: 'POST', body: 'x' }).catch(() => {});
 		addEventListener('pagehide', () => navigator.sendBeacon('/sink/pagehide-beacon', 'x'));
 		setTimeout(() => document.getElementById('f').submit(), 200);
 	</script>
@@ -48,9 +49,9 @@ const nonGets = () => received.filter((r) => !r.startsWith("GET ") && !r.startsW
 
 // MSHOTS_BLOCK_NON_GET is read when lib/snapshot.js loads, so load a fresh copy for each value
 describe.each([
-	[ "navigation", [ "POST /sink/fetch-post", "POST /sink/pagehide-beacon" ] ],
-	[ "NONE", [ "POST /sink/fetch-post", "POST /sink/form", "POST /sink/pagehide-beacon" ] ],
-	[ "0", [ "POST /sink/fetch-post", "POST /sink/form", "POST /sink/pagehide-beacon" ] ],
+	[ "navigation", [ "POST /sink/fetch-post", "POST /sink/fetch-post", "POST /sink/pagehide-beacon" ] ],
+	[ "NONE", [ "POST /sink/fetch-post", "POST /sink/fetch-post", "POST /sink/form", "POST /sink/pagehide-beacon" ] ],
+	[ "0", [ "POST /sink/fetch-post", "POST /sink/fetch-post", "POST /sink/form", "POST /sink/pagehide-beacon" ] ],
 	[ "all", [] ],
 	[ "unexpected", [] ],
 ])("MSHOTS_BLOCK_NON_GET=%s", (mode, expected) => {
@@ -97,6 +98,6 @@ describe.each([
 			.filter((line) => line.includes(`snapshot=${BASE}/page-${mode}.html`));
 		const summary = lines.find((line) => line.includes("NON_GET_SUMMARY"));
 		const late = lines.filter((line) => line.endsWith("(finished)"));
-		expect(Number(summary.match(/total=(\d+)/)[1]) + late.length).toEqual(3);
+		expect(Number(summary.match(/total=(\d+)/)[1]) + late.length).toEqual(4);
 	}, 15000);
 });
