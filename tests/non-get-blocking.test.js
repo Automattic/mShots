@@ -220,6 +220,12 @@ test("new windows don't load anything", async () => {
 	expect(received).not.toContain("GET /popup-target.html?");
 }, 15000);
 
+test("init_browser starts one browser, however often it is called", async () => {
+	const [first, second] = await Promise.all([snapshot.init_browser(), snapshot.init_browser()]);
+	expect(first).toBe(browser);
+	expect(second).toBe(browser);
+});
+
 test("HEAD and OPTIONS requests without a body are allowed", async () => {
 	await snap("/head-options.html");
 	expect(received).toContain("HEAD /sink/head");
