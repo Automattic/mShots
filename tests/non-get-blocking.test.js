@@ -59,7 +59,14 @@ const PAGES = {
 	</script>`,
 	// bot-check verification requests are allowed
 	"/challenge.html": `<script>
-		fetch('/cdn-cgi/challenge-platform/h/b/flow', { method: 'POST', body: 'x' }).catch(() => {});
+		for (const path of [
+			'/cdn-cgi/challenge-platform/h/b/flow',
+			'/_Incapsula_Resource?SWKMTFSR=1',
+			'/abc123/xhr/api/v2/collector',
+			'/.well-known/vercel/security/request-challenge',
+		]) {
+			fetch(path, { method: 'POST', body: 'x' }).catch(() => {});
+		}
 		fetch('/sink/fetch-post', { method: 'POST', body: 'x' }).catch(() => {});
 	</script>`,
 	// a cross-origin iframe still loads
@@ -119,7 +126,7 @@ app.get("/sw.js", (req, res) => res.type("text/javascript").send(
 for (const [path, body] of Object.entries(PAGES)) {
   app.get(path, (req, res) => res.type("text/html").send(`<html><body>${body}</body></html>`));
 }
-app.all("/cdn-cgi/*path", (req, res) => res.send("ok"));
+app.all(["/cdn-cgi/*path", "/_Incapsula_Resource", "/abc123/*path", "/.well-known/*path"], (req, res) => res.send("ok"));
 app.all("/sink/*path", (req, res) => res.send("ok"));
 
 let browser;
@@ -186,7 +193,12 @@ test("requests sent while the page closes go through the blacklist", async () =>
 
 test("bot-check verification requests are allowed", async () => {
 	await snap("/challenge.html");
-	expect(nonGets()).toEqual(["POST /cdn-cgi/challenge-platform/h/b/flow"]);
+	expect(nonGets().sort()).toEqual([
+		"POST /.well-known/vercel/security/request-challenge",
+		"POST /_Incapsula_Resource?SWKMTFSR=1",
+		"POST /abc123/xhr/api/v2/collector",
+		"POST /cdn-cgi/challenge-platform/h/b/flow",
+	]);
 }, 15000);
 
 test("cross-origin iframes still load", async () => {
