@@ -76,3 +76,25 @@ test("takeTweetScreenshot waits for every request to a URL, even if another one 
 	expect(await takeScreenshot(page)).toBe(true);
 	expect(screenshotAt).toBeGreaterThanOrEqual(secondResponseAt);
 }, 20000);
+
+test("takeTweetScreenshot waits for a request that starts after the others finished", async () => {
+	let lateResponseAt = Infinity;
+	let screenshotAt = 0;
+	const page = fakePage((page) => {
+		const failed = fakeRequest("https://example.com/analytics");
+		page.emit("request", failed);
+		page.emit("requestfailed", failed);
+		// starts during the wait after the last request finished
+		setTimeout(() => {
+			const late = fakeRequest("https://example.com/late.png");
+			page.emit("request", late);
+			setTimeout(() => {
+				lateResponseAt = Date.now();
+				page.emit("response", { request: () => late });
+			}, 1000);
+		}, 500);
+	});
+	page.$$ = async () => [{ screenshot: async () => { screenshotAt = Date.now(); } }];
+	expect(await takeScreenshot(page)).toBe(true);
+	expect(screenshotAt).toBeGreaterThanOrEqual(lateResponseAt);
+}, 20000);
