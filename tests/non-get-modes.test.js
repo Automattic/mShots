@@ -15,8 +15,8 @@ const PORT = 3002;
 const BASE = `http://localhost:${PORT}`;
 
 // two non-GET subresource requests (one with a fragment), a POST form that
-// opens a new window, then a non-GET navigation, then a beacon sent while the
-// page closes
+// tries to open a new window (never sent, as new windows can't open), then a
+// non-GET navigation, then a beacon sent while the page closes
 const PAGE = `<html><body>
 	<form id="f" method="POST" action="/sink/form"><input name="u" value="x"></form>
 	<form id="w" method="POST" action="/sink/new-window" target="_blank"><input name="u" value="x"></form>
@@ -101,6 +101,6 @@ describe.each([
 			.filter((line) => line.includes(`snapshot=${BASE}/page-${mode}.html`));
 		const summary = lines.find((line) => line.includes("NON_GET_SUMMARY"));
 		const late = lines.filter((line) => line.endsWith("(finished)"));
-		expect(Number(summary.match(/total=(\d+)/)[1]) + late.length).toEqual(5);
+		expect(Number(summary.match(/total=(\d+)/)[1]) + late.length).toEqual(4);
 	}, 15000);
 });

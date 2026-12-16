@@ -50,6 +50,18 @@ const PAGES = {
 		fetch('/sink/popup-post', { method: 'POST', body: 'x' }).catch(() => {});
 		navigator.serviceWorker.register('/sw.js').catch(() => {});
 	</script>`,
+	// a named window opened by a link, then scripted with a javascript: link
+	"/popup-script.html": `<a id="a" target="w" href="about:blank">a</a>
+		<a id="b" target="w" href="javascript:opener.WebSocket = window.WebSocket; void 0">b</a>
+		<a id="c" target="_blank" rel="noopener" href="/popup-target.html">c</a>
+		<script>
+		document.getElementById('a').click();
+		document.getElementById('c').click();
+		setTimeout(() => {
+			document.getElementById('b').click();
+			setTimeout(() => fetch('/sink/popup-script?' + typeof WebSocket), 300);
+		}, 300);
+	</script>`,
 	// from a shared worker
 	"/shared-worker.html": `<script>
 		new SharedWorker('/worker.js');
@@ -237,6 +249,12 @@ test("bot-check vendor hosts are allowed for POST over HTTPS only", () => {
 		expect(allowed("POST", url)).toBe(false);
 	}
 });
+
+test("a new window can't run script or hand APIs back to the page", async () => {
+	await snap("/popup-script.html");
+	expect(received).toContain("GET /sink/popup-script?undefined");
+	expect(received).not.toContain("GET /popup-target.html");
+}, 15000);
 
 test("requests sent while the page closes go through the blacklist", async () => {
 	await snap("/unload-denied.html");
