@@ -50,8 +50,8 @@ These restrictions apply in every mode, including `none`:
 
 * Pages and frames don't get service workers, shared workers, `WebSocketStream`, `WebTransport` or `RTCPeerConnection`, and dedicated workers don't get `WebSocketStream` or `WebTransport`. In both, `WebSocket` never connects.
 * Pages can't open new windows: `window.open()` returns `null`, and links and forms that target a new window do nothing.
-* Pages can't have other pages loaded ahead of time: speculation rules (prefetch and prerender) are ignored.
-* Every request, including ones made outside the page such as while it closes, is checked against the blocklist.
+* Pages are never rendered ahead of time (no prerendering), and requests to prefetch other pages are dropped where the page's markup allows it.
+* Requests are checked against the blocklist, including ones made outside the page such as while it closes. A prefetch that still happens is the exception, so the firewall rules above apply to it.
 
 Pages that need any of these to render may still look incomplete with `MSHOTS_BLOCK_NON_GET=none`.
 

@@ -95,6 +95,26 @@ const PAGES = {
 		fetch('/cdn-cgi/challenge-platform/h/b/redirect-other', { method: 'POST', body: 'x' }).catch(() => {});
 		fetch('/cdn-cgi/challenge-platform/h/b/redirect-same', { method: 'POST', body: 'x' }).catch(() => {});
 	</script>`,
+	// the same, from inside other elements
+	"/speculation-nested.html": `<script>
+		const rules = () => {
+			const s = document.createElement('script');
+			s.type = 'speculationrules';
+			s.textContent = '${SPECULATION("nested")}';
+			return s;
+		};
+		const wrapper = document.createElement('div');
+		wrapper.appendChild(rules());
+		document.body.appendChild(wrapper);
+		const host = document.createElement('div');
+		document.body.appendChild(host);
+		host.attachShadow({ mode: 'closed' }).appendChild(rules());
+		</script>`,
+	// asks for a page to be rendered ahead of time, from markup scripts can't see
+	"/prerender.html": `<div><template shadowrootmode="closed">
+		<script type="speculationrules">{"prerender":[{"urls":["/prerendered.html"],"eagerness":"immediate"}]}</script>
+		</template></div>`,
+	"/prerendered.html": `<script>fetch('/sink/prerendered-ran');</script>`,
 	// a request whose check fails
 	"/broken.html": `<script>fetch('/broken/in-page').catch(() => {});</script>`,
 	// a request sent while the page closes, whose check fails
@@ -276,7 +296,7 @@ test.each([
 	expect(nonGets()).toEqual([]);
 }, 15000);
 
-test.each(["/speculation.html", "/speculation-header.html"])("%s doesn't get other pages loaded ahead of time", async (path) => {
+test.each(["/speculation.html", "/speculation-nested.html", "/speculation-header.html"])("%s doesn't get other pages loaded ahead of time", async (path) => {
 	const result = await snap(path);
 	expect(result.payload.status).toEqual(0);
 	expect(received.filter((r) => r.includes("/sink/") || r.includes("rules.json"))).toEqual([]);
@@ -288,6 +308,11 @@ test("an allowed request isn't followed to a URL that is not allowed", async () 
 		"POST /cdn-cgi/challenge-platform/h/b/redirect-other",
 		"POST /cdn-cgi/challenge-platform/h/b/redirect-same",
 	]);
+}, 15000);
+
+test("a page is never rendered ahead of time", async () => {
+	await snap("/prerender.html");
+	expect(received.filter((r) => r.includes("/sink/"))).toEqual([]);
 }, 15000);
 
 test("new windows don't load anything", async () => {
