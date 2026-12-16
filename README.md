@@ -42,7 +42,7 @@ A snapshot only needs GET requests, so other request methods are blocked by defa
 | `navigation` | Only block non-GET page and frame navigations, such as form submissions |
 | `none`, `0`, `false`, `no` | Allow all requests and only log them |
 
-Any other value logs an error and blocks all non-GET requests. Requests to bot-check verification endpoints (AWS WAF, Cloudflare challenges and Turnstile, DataDome, HUMAN, Imperva and Vercel) are always allowed, so sites behind them can still render. Each snapshot with non-GET requests logs a `NON_GET_SUMMARY` line in `logs/mshots.log`, and non-GET navigations are logged as `NON_GET_NAVIGATION`.
+Any other value logs an error and blocks all non-GET requests. POST requests to bot-check verification endpoints (AWS WAF, Cloudflare challenges and Turnstile, DataDome, HUMAN, Imperva and Vercel) are always allowed, so sites behind them can still render. Endpoints on a vendor's own host must use HTTPS, and endpoints served from the site itself must be on the snapshot page's origin. Each snapshot with non-GET requests logs a `NON_GET_SUMMARY` line in `logs/mshots.log`, and non-GET navigations are logged as `NON_GET_NAVIGATION`.
 
 Pages that load their visible content with POST requests may render incomplete while blocking is on.
 

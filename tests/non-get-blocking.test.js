@@ -68,6 +68,9 @@ const PAGES = {
 			fetch(path, { method: 'POST', body: 'x' }).catch(() => {});
 		}
 		fetch('/sink/fetch-post', { method: 'POST', body: 'x' }).catch(() => {});
+		// only POST, and only on the page's own origin
+		fetch('/cdn-cgi/challenge-platform/h/b/put', { method: 'PUT', body: 'x' }).catch(() => {});
+		fetch('http://127.0.0.1:${PORT}/cdn-cgi/challenge-platform/h/b/cross-origin', { method: 'POST', mode: 'no-cors', body: 'x' }).catch(() => {});
 	</script>`,
 	// a cross-origin iframe still loads
 	"/iframe.html": `<iframe src="http://127.0.0.1:${PORT}/iframe-content.html"></iframe>`,
