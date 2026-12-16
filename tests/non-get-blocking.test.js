@@ -66,6 +66,10 @@ const PAGES = {
 	"/shared-worker.html": `<script>
 		new SharedWorker('/worker.js');
 	</script>`,
+	// from a dedicated worker
+	"/worker-post.html": `<script>
+		new Worker('/worker.js');
+	</script>`,
 	// a request sent while the page closes still goes through the blacklist
 	"/unload-denied.html": `<script>
 		addEventListener('pagehide', () => fetch('/denied/pagehide', { keepalive: true }));
@@ -105,7 +109,13 @@ const PAGES = {
 	</script>`,
 	// a cross-origin iframe still loads
 	"/iframe.html": `<iframe src="http://127.0.0.1:${PORT}/iframe-content.html"></iframe>`,
-	"/iframe-content.html": `<script>fetch('/sink/iframe-ran');</script>`,
+	"/iframe-content.html": `<script>
+		const seen = ['WebSocket', 'WebSocketStream', 'WebTransport', 'RTCPeerConnection', 'SharedWorker']
+			.filter((name) => typeof window[name] !== 'undefined');
+		if ('serviceWorker' in navigator) seen.push('serviceWorker');
+		if (open() !== null) seen.push('open');
+		fetch('/sink/iframe-ran?' + seen.join(','));
+	</script>`,
 	// beacons sent while the page closes
 	"/unload-beacon.html": `<script>
 		addEventListener('pagehide', () => navigator.sendBeacon('/sink/pagehide-beacon', 'x'));
@@ -206,6 +216,7 @@ test.each([
 	"/options.html",
 	"/popup.html",
 	"/shared-worker.html",
+	"/worker-post.html",
 	"/unload-beacon.html",
 	"/document.svg",
 ])("no non-GET request from %s reaches the server", async (path) => {
@@ -286,9 +297,9 @@ test("bot-check requests are checked against the origin that sent them",  async 
 	]);
 }, 15000);
 
-test("cross-origin iframes still load", async () => {
+test("cross-origin iframes still load, with the same APIs as the page", async () => {
 	await snap("/iframe.html");
-	expect(received).toContain("GET /sink/iframe-ran");
+	expect(received).toContain("GET /sink/iframe-ran?");
 }, 15000);
 
 test("dedicated workers don't get WebSocket, WebSocketStream or WebTransport", async () => {

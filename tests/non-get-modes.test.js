@@ -97,7 +97,7 @@ describe.each([
 		expect(nonGets()).toEqual(expected);
 
 		// each non-GET request is logged once, in the summary or as a late request
-		const lines = fs.readFileSync("logs/mshots.log", "utf8").slice(logStart).split("\n")
+		const lines = fs.readFileSync("logs/mshots.log").subarray(logStart).toString("utf8").split("\n")
 			.filter((line) => line.includes(`snapshot=${BASE}/page-${mode}.html`));
 		const summary = lines.find((line) => line.includes("NON_GET_SUMMARY"));
 		const late = lines.filter((line) => line.endsWith("(finished)"));
