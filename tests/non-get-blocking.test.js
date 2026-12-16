@@ -8,6 +8,8 @@ jest.mock("../lib/blacklist.js", () => ({
   },
 }));
 
+// these tests are for the default mode
+delete process.env.MSHOTS_BLOCK_NON_GET;
 const snapshot = require("../lib/snapshot.js");
 const tmp = require("tmp");
 const fs = require("fs");

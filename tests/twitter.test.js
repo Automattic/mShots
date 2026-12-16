@@ -45,11 +45,14 @@ test("takeTweetScreenshot doesn't wait for requests that failed", async () => {
 	expect(Date.now() - start).toBeLessThan(5000);
 }, 20000);
 
-test("takeTweetScreenshot waits for requests that get a response", async () => {
+test.each([
+	["with ids", () => fakeRequest("https://example.com/image.png")],
+	["without ids", () => ({ url: () => "https://example.com/image.png" })],
+])("takeTweetScreenshot waits for requests that get a response (%s)", async (_, makeRequest) => {
 	let responseAt = Infinity;
 	let screenshotAt = 0;
 	const page = fakePage((page) => {
-		const request = fakeRequest("https://example.com/image.png");
+		const request = makeRequest();
 		page.emit("request", request);
 		setTimeout(() => {
 			responseAt = Date.now();
