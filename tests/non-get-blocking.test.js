@@ -121,6 +121,13 @@ const PAGES = {
 			fetch('/cdn-cgi/challenge-platform/h/b/many', { method: 'POST', body: 'x' }).catch(() => {});
 		}
 	</script>`,
+	// leaves a cookie, stored data and a cached response behind, then reports what it found
+	"/state.html": `<script>
+		const found = [document.cookie, localStorage.getItem('seen')].filter(Boolean);
+		document.cookie = 'seen=1; max-age=3600';
+		localStorage.setItem('seen', '1');
+		fetch('/sink/state?' + found.join(','));
+	</script>`,
 	// a request whose check fails
 	"/broken.html": `<script>fetch('/broken/in-page').catch(() => {});</script>`,
 	// a request sent while the page closes, whose check fails
@@ -326,6 +333,12 @@ test("an error page that submits a form is still saved as an error", async () =>
 	expect(nonGets()).toEqual([]);
 	expect(fs.readFileSync(tempFile).equals(fs.readFileSync("public_html/icons/403.jpg"))).toBe(true);
 }, 15000);
+
+test("nothing a page stores is there for the next snapshot", async () => {
+	await snap("/state.html");
+	await snap("/state.html");
+	expect(received.filter((r) => r.startsWith("GET /sink/state"))).toEqual(["GET /sink/state?", "GET /sink/state?"]);
+}, 20000);
 
 test("a page is never rendered ahead of time", async () => {
 	await snap("/prerender.html");

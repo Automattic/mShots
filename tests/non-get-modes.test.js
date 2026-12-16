@@ -16,7 +16,8 @@ const BASE = `http://localhost:${PORT}`;
 
 // two non-GET subresource requests and a beacon (with fragments), a POST form that
 // tries to open a new window (never sent, as new windows can't open), then a
-// non-GET navigation, then a beacon sent while the page closes
+// non-GET navigation. The pagehide beacon is only sent when that navigation
+// goes ahead; a page sends nothing while it is closed
 const PAGE = `<html><body>
 	<form id="f" method="POST" action="/sink/form"><input name="u" value="x"></form>
 	<form id="w" method="POST" action="/sink/new-window" target="_blank"><input name="u" value="x"></form>
@@ -58,7 +59,7 @@ const nonGets = () => received.filter((r) => !r.startsWith("GET ") && !r.startsW
 
 // MSHOTS_BLOCK_NON_GET is read when lib/snapshot.js loads, so load a fresh copy for each value
 describe.each([
-	[ "navigation", [ "POST /sink/beacon", "POST /sink/fetch-post", "POST /sink/fetch-post", "POST /sink/pagehide-beacon" ] ],
+	[ "navigation", [ "POST /sink/beacon", "POST /sink/fetch-post", "POST /sink/fetch-post" ] ],
 	[ "NONE", [ "POST /sink/beacon", "POST /sink/fetch-post", "POST /sink/fetch-post", "POST /sink/form", "POST /sink/pagehide-beacon" ] ],
 	[ "0", [ "POST /sink/beacon", "POST /sink/fetch-post", "POST /sink/fetch-post", "POST /sink/form", "POST /sink/pagehide-beacon" ] ],
 	[ "all", [] ],
@@ -107,10 +108,10 @@ describe.each([
 			.filter((line) => line.includes(`snapshot=${BASE}/page-${mode}.html`));
 		const summary = lines.find((line) => line.includes("NON_GET_SUMMARY"));
 		const late = lines.filter((line) => line.endsWith("(finished)"));
-		expect(Number(summary.match(/total=(\d+)/)[1]) + late.length).toEqual(5);
+		expect(Number(summary.match(/total=(\d+)/)[1]) + late.length).toEqual(expected.includes("POST /sink/pagehide-beacon") ? 5 : 4);
 	}, 15000);
 
-	(mode === "NONE" ? test : test.skip)("counts a late request for the snapshot that sent it", async () => {
+	(mode === "NONE" ? test : test.skip)("leaves no request from a closing page to the next snapshot", async () => {
 		const logStart = fs.existsSync("logs/mshots.log") ? fs.statSync("logs/mshots.log").size : 0;
 		await new Promise((resolve) => {
 			mockSend.mockImplementationOnce(() => {}).mockImplementationOnce(resolve);
@@ -118,11 +119,10 @@ describe.each([
 			snapshot.add_to_queue({ url: `${BASE}/late-second.html`, file: tempFile, width: 1280, height: 720 });
 		});
 		await new Promise((r) => setTimeout(r, 1000));
-		expect(nonGets()).toEqual(["POST /sink/late", "POST /slow-redirect"]);
+		expect(nonGets()).toEqual([]);
 
 		const lines = fs.readFileSync("logs/mshots.log").subarray(logStart).toString("utf8").split("\n")
 			.filter((line) => line.includes("NON_GET_"));
 		expect(lines.filter((line) => line.includes("late-second.html"))).toEqual([]);
-		expect(lines.filter((line) => line.endsWith(`snapshot=${BASE}/late-first.html (finished)`)).length).toEqual(2);
 	}, 20000);
 });
