@@ -1,0 +1,151 @@
+// mock this module because it disallows screen-shooting localhost
+jest.mock("../lib/blacklist.js", () => ({
+  loadConfig() {},
+  allowHost(_, callback) {
+    callback(0);
+  },
+}));
+
+const snapshot = require("../lib/snapshot.js");
+const tmp = require("tmp");
+const fs = require("fs");
+const express = require("express");
+const sharp = require("sharp");
+
+// snapshot.test.js uses port 3000 and Jest runs test files in parallel
+const PORT = 3001;
+const BASE = `http://localhost:${PORT}`;
+
+const WORKER = `
+	fetch('/sink/worker-post', { method: 'POST', body: 'x' }).catch(() => {});
+`;
+
+const PAGES = {
+	// fetch() and sendBeacon() from the page
+	"/page-post.html": `<script>
+		fetch('/sink/fetch-post', { method: 'POST', body: 'x' }).catch(() => {});
+		navigator.sendBeacon('/sink/beacon', 'x');
+	</script>`,
+	// from a popup, and a service worker it registers
+	"/popup.html": `<script>window.open('/popup-target.html');</script>`,
+	"/popup-target.html": `<script>
+		fetch('/sink/popup-post', { method: 'POST', body: 'x' }).catch(() => {});
+		navigator.serviceWorker.register('/sw.js').catch(() => {});
+	</script>`,
+	// from a shared worker
+	"/shared-worker.html": `<script>
+		new SharedWorker('/worker.js');
+	</script>`,
+	// beacons sent while the page closes
+	"/unload-beacon.html": `<script>
+		addEventListener('pagehide', () => navigator.sendBeacon('/sink/pagehide-beacon', 'x'));
+		addEventListener('visibilitychange', () => navigator.sendBeacon('/sink/visibility-beacon', 'x'));
+	</script>`,
+	// reports which of the removed APIs a page and an about:blank iframe still see
+	"/apis.html": `<script>
+		const ifr = document.createElement('iframe');
+		document.body.appendChild(ifr);
+		const seen = {};
+		for (const [where, w] of [['top', window], ['iframe', ifr.contentWindow]]) {
+		for (const name of ['WebSocket', 'WebTransport', 'RTCPeerConnection', 'SharedWorker']) {
+			if (typeof w[name] !== 'undefined') seen[where + '.' + name] = 1;
+		}
+		if ('serviceWorker' in w.navigator) seen[where + '.serviceWorker'] = 1;
+		}
+		fetch('/sink/apis?' + Object.keys(seen).join(','));
+	</script>`,
+	// a form that submits itself as soon as the page loads
+	"/autosubmit.html": `<style>html, body { margin: 0; background: rgb(0, 0, 255); }</style>
+		<form id="f" method="POST" action="/sink/form"><input name="u" value="x"></form>
+		<script>setTimeout(() => document.getElementById('f').submit(), 100);</script>`,
+};
+
+// an SVG opened as a document, which can run scripts and submit forms
+const SVG = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:h="http://www.w3.org/1999/xhtml" width="200" height="100">
+	<foreignObject width="200" height="100">
+		<h:form id="f" method="POST" action="/sink/svg-form"><h:input name="u" value="x"/></h:form>
+	</foreignObject>
+	<script>
+		fetch('/sink/svg-fetch-post', { method: 'POST', mode: 'no-cors', body: 'x' }).catch(() => {});
+		navigator.sendBeacon('/sink/svg-beacon', 'x');
+		setTimeout(() => document.getElementById('f').submit(), 100);
+	</script>
+</svg>`;
+
+let received = [];
+const app = express();
+app.use((req, res, next) => {
+  received.push(`${req.method} ${req.originalUrl}`);
+  next();
+});
+app.get("/document.svg", (req, res) => res.type("image/svg+xml").send(SVG));
+app.get("/worker.js", (req, res) => res.type("text/javascript").send(WORKER));
+app.get("/sw.js", (req, res) => res.type("text/javascript").send(
+  "fetch('/sink/sw-post', { method: 'POST', body: 'x' }).catch(() => {});"));
+for (const [path, body] of Object.entries(PAGES)) {
+  app.get(path, (req, res) => res.type("text/html").send(`<html><body>${body}</body></html>`));
+}
+app.all("/sink/*path", (req, res) => res.send("ok"));
+
+let browser;
+let staticServer;
+let tempFile;
+let mockSend;
+
+beforeAll(async () => {
+	staticServer = app.listen(PORT);
+	browser = await snapshot.init_browser();
+});
+
+afterAll(async () => {
+	staticServer.close();
+	await browser.close();
+});
+
+beforeEach(() => {
+	received = [];
+	tempFile = tmp.fileSync().name;
+	mockSend = jest.spyOn(process, "send");
+});
+
+afterEach(() => {
+	fs.unlinkSync(tempFile);
+	mockSend.mockRestore();
+});
+
+async function snap(path, extra = {}) {
+	const result = await new Promise((resolve) => {
+		mockSend.mockImplementationOnce(resolve);
+		snapshot.add_to_queue({ url: BASE + path, file: tempFile, width: 1280, height: 720, ...extra });
+	});
+	// let anything sent late (e.g. while pages close) reach the server
+	await new Promise((r) => setTimeout(r, 500));
+	return result;
+}
+
+const nonGets = () => received.filter((r) => !r.startsWith("GET ") && !r.startsWith("HEAD "));
+
+test.each([
+	"/page-post.html",
+	"/popup.html",
+	"/shared-worker.html",
+	"/unload-beacon.html",
+	"/document.svg",
+])("no non-GET request from %s reaches the server", async (path) => {
+	const result = await snap(path);
+	expect(result.payload.status).toEqual(0);
+	expect(nonGets()).toEqual([]);
+}, 15000);
+
+test("pages and their iframes get none of the APIs that bypass request interception", async () => {
+	await snap("/apis.html");
+	expect(received).toContain("GET /sink/apis?");
+}, 15000);
+
+test("a page that submits a form keeps its own content in the screenshot", async () => {
+	const result = await snap("/autosubmit.html", { format: "png" });
+	expect(result.payload.status).toEqual(0);
+	expect(nonGets()).toEqual([]);
+	const { data } = await sharp(tempFile).extract({ left: 0, top: 0, width: 1, height: 1 }).raw().toBuffer({ resolveWithObject: true });
+	expect([data[0], data[1], data[2]]).toEqual([0, 0, 255]);
+}, 15000);
