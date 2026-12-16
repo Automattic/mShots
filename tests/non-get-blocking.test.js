@@ -51,6 +51,12 @@ const PAGES = {
 	"/unload-denied.html": `<script>
 		addEventListener('pagehide', () => fetch('/denied/pagehide', { keepalive: true }));
 	</script>`,
+	// reports whether dedicated workers, nested and module ones included, see WebSocket
+	"/worker-apis.html": `<script>
+		new Worker('/worker-apis.js');
+		new Worker('/worker-apis.js?module', { type: 'module' });
+		new Worker('/worker-apis.js?nest');
+	</script>`,
 	// a cross-origin iframe still loads
 	"/iframe.html": `<iframe src="http://127.0.0.1:${PORT}/iframe-content.html"></iframe>`,
 	"/iframe-content.html": `<script>fetch('/sink/iframe-ran');</script>`,
@@ -98,6 +104,10 @@ app.use((req, res, next) => {
   next();
 });
 app.get("/document.svg", (req, res) => res.type("image/svg+xml").send(SVG));
+app.get("/worker-apis.js", (req, res) => res.type("text/javascript").send(`
+	if (location.search === '?nest') new Worker('/worker-apis.js?nested');
+	fetch('/sink/worker-apis' + location.search + '?' + typeof WebSocket + ',' + typeof WebTransport);
+`));
 app.get("/worker.js", (req, res) => res.type("text/javascript").send(WORKER));
 app.get("/sw.js", (req, res) => res.type("text/javascript").send(
   "fetch('/sink/sw-post', { method: 'POST', body: 'x' }).catch(() => {});"));
@@ -171,6 +181,17 @@ test("requests sent while the page closes go through the blacklist", async () =>
 test("cross-origin iframes still load", async () => {
 	await snap("/iframe.html");
 	expect(received).toContain("GET /sink/iframe-ran");
+}, 15000);
+
+test("dedicated workers don't get WebSocket or WebTransport", async () => {
+	await snap("/worker-apis.html");
+	const reports = received.filter((r) => r.startsWith("GET /sink/worker-apis")).sort();
+	expect(reports).toEqual([
+		"GET /sink/worker-apis?module?undefined,undefined",
+		"GET /sink/worker-apis?nest?undefined,undefined",
+		"GET /sink/worker-apis?nested?undefined,undefined",
+		"GET /sink/worker-apis?undefined,undefined",
+	]);
 }, 15000);
 
 test("pages and their iframes get none of the APIs that bypass request interception", async () => {
