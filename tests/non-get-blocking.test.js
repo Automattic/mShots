@@ -1,8 +1,9 @@
-// mock this module because it disallows screen-shooting localhost
+// mock this module because it disallows screen-shooting localhost; paths
+// under /denied/ stand in for blacklisted hosts
 jest.mock("../lib/blacklist.js", () => ({
   loadConfig() {},
-  allowHost(_, callback) {
-    callback(0);
+  allowHost(url, callback) {
+    callback(url.includes("/denied/") ? 2 : 0);
   },
 }));
 
@@ -30,8 +31,14 @@ const PAGES = {
 	"/options.html": `<script>
 		fetch('/sink/options', { method: 'OPTIONS', body: 'x' }).catch(() => {});
 	</script>`,
-	// from a popup, and a service worker it registers
-	"/popup.html": `<script>window.open('/popup-target.html');</script>`,
+	// from new windows, and a service worker one registers
+	"/popup.html": `<a id="a" href="/popup-target.html" target="_blank">x</a>
+		<form id="f" action="/popup-target.html" target="_blank"></form>
+		<script>
+		window.open('/popup-target.html');
+		document.getElementById('a').click();
+		document.getElementById('f').submit();
+	</script>`,
 	"/popup-target.html": `<script>
 		fetch('/sink/popup-post', { method: 'POST', body: 'x' }).catch(() => {});
 		navigator.serviceWorker.register('/sw.js').catch(() => {});
@@ -40,6 +47,13 @@ const PAGES = {
 	"/shared-worker.html": `<script>
 		new SharedWorker('/worker.js');
 	</script>`,
+	// a request sent while the page closes still goes through the blacklist
+	"/unload-denied.html": `<script>
+		addEventListener('pagehide', () => fetch('/denied/pagehide', { keepalive: true }));
+	</script>`,
+	// a cross-origin iframe still loads
+	"/iframe.html": `<iframe src="http://127.0.0.1:${PORT}/iframe-content.html"></iframe>`,
+	"/iframe-content.html": `<script>fetch('/sink/iframe-ran');</script>`,
 	// beacons sent while the page closes
 	"/unload-beacon.html": `<script>
 		addEventListener('pagehide', () => navigator.sendBeacon('/sink/pagehide-beacon', 'x'));
@@ -55,6 +69,7 @@ const PAGES = {
 			if (typeof w[name] !== 'undefined') seen[where + '.' + name] = 1;
 		}
 		if ('serviceWorker' in w.navigator) seen[where + '.serviceWorker'] = 1;
+		if (w.open() !== null) seen[where + '.open'] = 1;
 		}
 		fetch('/sink/apis?' + Object.keys(seen).join(','));
 	</script>`,
@@ -140,6 +155,22 @@ test.each([
 	const result = await snap(path);
 	expect(result.payload.status).toEqual(0);
 	expect(nonGets()).toEqual([]);
+}, 15000);
+
+test("new windows don't load anything", async () => {
+	await snap("/popup.html");
+	expect(received).not.toContain("GET /popup-target.html");
+	expect(received).not.toContain("GET /popup-target.html?");
+}, 15000);
+
+test("requests sent while the page closes go through the blacklist", async () => {
+	await snap("/unload-denied.html");
+	expect(received.filter((r) => r.includes("/denied/"))).toEqual([]);
+}, 15000);
+
+test("cross-origin iframes still load", async () => {
+	await snap("/iframe.html");
+	expect(received).toContain("GET /sink/iframe-ran");
 }, 15000);
 
 test("pages and their iframes get none of the APIs that bypass request interception", async () => {
