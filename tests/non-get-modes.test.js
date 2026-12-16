@@ -17,7 +17,7 @@ const BASE = `http://localhost:${PORT}`;
 // two non-GET subresource requests and a beacon (with fragments), a POST form that
 // tries to open a new window (never sent, as new windows can't open), then a
 // non-GET navigation. The pagehide beacon is only sent when that navigation
-// goes ahead; a page sends nothing while it is closed
+// goes ahead; this page's beacon doesn't get out while it is closed
 const PAGE = `<html><body>
 	<form id="f" method="POST" action="/sink/form"><input name="u" value="x"></form>
 	<form id="w" method="POST" action="/sink/new-window" target="_blank"><input name="u" value="x"></form>
