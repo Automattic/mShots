@@ -4,7 +4,12 @@ const twitter = require("../lib/twitter.js");
 const TWEET_URL = "https://platform.twitter.com/embed/index.html?id=1";
 const TWEET_INFO_URL = "https://cdn.syndication.twimg.com/tweet-result?id=1";
 
-const fakeRequest = (url) => ({ url: () => url });
+let nextRequestId = 0;
+// Requests without network events have their interception id as their id
+const fakeRequest = (url, { uninstrumented = false } = {}) => {
+	const id = `${++nextRequestId}`;
+	return { url: () => url, id, _interceptionId: uninstrumented ? id : `interception-job-${id}` };
+};
 
 // Just enough of a puppeteer Page for takeTweetScreenshot()
 function fakePage(afterTweetInfo) {
@@ -110,5 +115,26 @@ test("takeTweetScreenshot doesn't wait forever for a second tweet info request",
 	const start = Date.now();
 	expect(await takeScreenshot(page)).toBe(true);
 	// well under the 15s timeout
+	expect(Date.now() - start).toBeLessThan(5000);
+}, 20000);
+
+test("takeTweetScreenshot doesn't wait for requests that never get network events", async () => {
+	const page = fakePage((page) => {
+		page.emit("request", fakeRequest("https://example.com/beacon", { uninstrumented: true }));
+	});
+	const start = Date.now();
+	expect(await takeScreenshot(page)).toBe(true);
+	// well under the 15s timeout
+	expect(Date.now() - start).toBeLessThan(5000);
+}, 20000);
+
+test("takeTweetScreenshot counts a request as done when it finishes without a response", async () => {
+	const page = fakePage((page) => {
+		const request = fakeRequest("https://example.com/image.png");
+		page.emit("request", request);
+		page.emit("requestfinished", request);
+	});
+	const start = Date.now();
+	expect(await takeScreenshot(page)).toBe(true);
 	expect(Date.now() - start).toBeLessThan(5000);
 }, 20000);
