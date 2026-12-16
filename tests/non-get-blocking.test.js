@@ -180,6 +180,7 @@ const PAGES = {
 		}
 		seen[where + '.WebSocket never closed'] = 1;
 		const socket = new w.WebSocket('/sink/ws-' + where);
+		if (!socket.url.startsWith('ws://')) seen[where + '.WebSocket url'] = 1;
 		socket.onopen = () => seen[where + '.WebSocket opened'] = 1;
 		socket.onerror = (event) => {
 			if (event.target !== socket || event.currentTarget !== socket) seen[where + '.WebSocket event target'] = 1;
@@ -228,6 +229,9 @@ app.get("/worker-apis.js", (req, res) => res.type("text/javascript").send(`
 		fetch('/sink/worker-apis' + location.search + '?' + typeof WebSocketStream + ',' + typeof WebTransport);
 `));
 app.get("/worker.js", (req, res) => res.type("text/javascript").send(WORKER));
+// an error page that submits a form as soon as it loads
+app.get("/autosubmit-403.html", (req, res) => res.status(403).type("text/html").send(
+	`<form id="f" method="POST" action="/sink/form"></form><script>document.getElementById('f').submit();</script>`));
 app.get("/speculation-header.html", (req, res) => res.set("Speculation-Rules", '"/speculation-rules.json"').type("text/html").send("<p>x</p>"));
 app.get("/speculation-rules.json", (req, res) => res.type("application/speculationrules+json").send(SPECULATION("header")));
 app.get("/sw.js", (req, res) => res.type("text/javascript").send(
@@ -308,6 +312,13 @@ test("an allowed request isn't followed to a URL that is not allowed", async () 
 		"POST /cdn-cgi/challenge-platform/h/b/redirect-other",
 		"POST /cdn-cgi/challenge-platform/h/b/redirect-same",
 	]);
+}, 15000);
+
+test("an error page that submits a form is still saved as an error", async () => {
+	const result = await snap("/autosubmit-403.html");
+	expect(result.payload.status).not.toEqual(0);
+	expect(nonGets()).toEqual([]);
+	expect(fs.readFileSync(tempFile).equals(fs.readFileSync("public_html/icons/403.jpg"))).toBe(true);
 }, 15000);
 
 test("a page is never rendered ahead of time", async () => {
