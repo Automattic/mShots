@@ -57,6 +57,11 @@ const PAGES = {
 		new Worker('/worker-apis.js?module', { type: 'module' });
 		new Worker('/worker-apis.js?nest');
 	</script>`,
+	// bot-check verification requests are allowed
+	"/challenge.html": `<script>
+		fetch('/cdn-cgi/challenge-platform/h/b/flow', { method: 'POST', body: 'x' }).catch(() => {});
+		fetch('/sink/fetch-post', { method: 'POST', body: 'x' }).catch(() => {});
+	</script>`,
 	// a cross-origin iframe still loads
 	"/iframe.html": `<iframe src="http://127.0.0.1:${PORT}/iframe-content.html"></iframe>`,
 	"/iframe-content.html": `<script>fetch('/sink/iframe-ran');</script>`,
@@ -114,6 +119,7 @@ app.get("/sw.js", (req, res) => res.type("text/javascript").send(
 for (const [path, body] of Object.entries(PAGES)) {
   app.get(path, (req, res) => res.type("text/html").send(`<html><body>${body}</body></html>`));
 }
+app.all("/cdn-cgi/*path", (req, res) => res.send("ok"));
 app.all("/sink/*path", (req, res) => res.send("ok"));
 
 let browser;
@@ -176,6 +182,11 @@ test("new windows don't load anything", async () => {
 test("requests sent while the page closes go through the blacklist", async () => {
 	await snap("/unload-denied.html");
 	expect(received.filter((r) => r.includes("/denied/"))).toEqual([]);
+}, 15000);
+
+test("bot-check verification requests are allowed", async () => {
+	await snap("/challenge.html");
+	expect(nonGets()).toEqual(["POST /cdn-cgi/challenge-platform/h/b/flow"]);
 }, 15000);
 
 test("cross-origin iframes still load", async () => {
