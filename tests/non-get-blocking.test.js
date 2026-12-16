@@ -75,6 +75,8 @@ const PAGES = {
 	"/unload-denied.html": `<script>
 		addEventListener('pagehide', () => fetch('/denied/pagehide', { keepalive: true }));
 	</script>`,
+	// a request whose check fails
+	"/broken.html": `<script>fetch('/broken/in-page').catch(() => {});</script>`,
 	// a request sent while the page closes, whose check fails
 	"/unload-broken.html": `<script>
 		addEventListener('pagehide', () => fetch('/broken/pagehide', { keepalive: true }));
@@ -308,8 +310,8 @@ test("bot-check requests are checked against the origin that sent them",  async 
 	]);
 }, 15000);
 
-test("a request whose check fails is not sent, and later snapshots still work", async () => {
-	await snap("/unload-broken.html");
+test.each(["/broken.html", "/unload-broken.html"])("a request from %s whose check fails is not sent, and later snapshots still work", async (path) => {
+	expect((await snap(path)).payload.status).toEqual(0);
 	expect(received.filter((r) => r.includes("/broken/"))).toEqual([]);
 	const result = await snap("/iframe.html");
 	expect(result.payload.status).toEqual(0);
