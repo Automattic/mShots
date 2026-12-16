@@ -157,7 +157,7 @@ const PAGES = {
 		fetch('/abc123/xhr/api/v2/collector-x', { method: 'POST', body: 'x' }).catch(() => {});
 		fetch('http://127.0.0.1:${PORT}/cdn-cgi/challenge-platform/h/b/cross-origin', { method: 'POST', mode: 'no-cors', body: 'x' }).catch(() => {});
 	</script>`,
-	// an iframe on another origin can POST to its own origin's challenge path
+	// only the page's own origin can POST to a challenge path, not a frame from another one
 	"/challenge-iframe.html": `<iframe src="http://127.0.0.1:${PORT}/challenge-iframe-content.html"></iframe>
 		<iframe srcdoc="<script>fetch('/cdn-cgi/challenge-platform/h/b/srcdoc', { method: 'POST', body: 'x' })</script>"></iframe>`,
 	"/challenge-iframe-content.html": `<script>
@@ -426,8 +426,6 @@ test("bot-check verification requests are allowed", async () => {
 test("bot-check requests are checked against the origin that sent them",  async () => {
 	await snap("/challenge-iframe.html");
 	expect(nonGets().sort()).toEqual([
-		"POST /cdn-cgi/challenge-platform/h/b/iframe",
-		"POST /cdn-cgi/challenge-platform/h/b/iframe-worker",
 		"POST /cdn-cgi/challenge-platform/h/b/srcdoc",
 	]);
 }, 15000);
