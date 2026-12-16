@@ -142,6 +142,11 @@ const PAGES = {
 		fetch('/sink/apis?' + Object.keys(seen).join(','));
 	</script>`,
 	// a form that submits itself as soon as the page loads
+	// the same, submitted while the page is still being parsed
+	"/autosubmit-now.html": `<style>html, body { margin: 0; background: rgb(0, 0, 255); }</style>
+		<form id="f" method="POST" action="/sink/form"><input name="u" value="x"></form>
+		<script>document.getElementById('f').submit();</script>
+		<p>rest of the page</p>`,
 	"/autosubmit.html": `<style>html, body { margin: 0; background: rgb(0, 0, 255); }</style>
 		<form id="f" method="POST" action="/sink/form"><input name="u" value="x"></form>
 		<script>setTimeout(() => document.getElementById('f').submit(), 100);</script>`,
@@ -332,8 +337,8 @@ test("pages and their iframes get none of the APIs that bypass request intercept
 	expect(received).toContain("GET /sink/apis?");
 }, 15000);
 
-test("a page that submits a form keeps its own content in the screenshot", async () => {
-	const result = await snap("/autosubmit.html", { format: "png" });
+test.each(["/autosubmit.html", "/autosubmit-now.html"])("%s keeps its own content in the screenshot", async (path) => {
+	const result = await snap(path, { format: "png" });
 	expect(result.payload.status).toEqual(0);
 	expect(nonGets()).toEqual([]);
 	const { data } = await sharp(tempFile).extract({ left: 0, top: 0, width: 1, height: 1 }).raw().toBuffer({ resolveWithObject: true });
