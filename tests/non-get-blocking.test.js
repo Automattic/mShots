@@ -320,6 +320,7 @@ test("bot-check vendor hosts are allowed for POST over HTTPS only", () => {
 		expect(allowed("POST", url)).toBe(true);
 		expect(allowed("PUT", url)).toBe(false);
 		expect(allowed("POST", url.replace("https:", "http:"))).toBe(false);
+		expect(allowed("POST", url.replace(/^(https:\/\/[^/]+)/, "$1:8443"))).toBe(false);
 	}
 	for (const url of [
 		"https://awswaf.com.example.com/verify",
@@ -327,6 +328,9 @@ test("bot-check vendor hosts are allowed for POST over HTTPS only", () => {
 		"https://challenges.cloudflare.com.example.com/",
 		"https://api-js.datadome.co.example.com/js/",
 		"https://collector-pxabc123.px-cloud.net.example.com/api/v2/collector",
+		"https://challenges.cloudflare.com/other",
+		"https://api-js.datadome.co/other",
+		"https://collector-pxabc123.px-cloud.net/other",
 	]) {
 		expect(allowed("POST", url)).toBe(false);
 	}
