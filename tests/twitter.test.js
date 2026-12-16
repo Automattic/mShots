@@ -48,3 +48,24 @@ test("takeTweetScreenshot waits for requests that get a response", async () => {
 	});
 	expect(await takeScreenshot(page)).toBe(true);
 }, 20000);
+
+test("takeTweetScreenshot waits for every request to a URL, even if another one failed after its response", async () => {
+	let secondResponseAt = Infinity;
+	let screenshotAt = 0;
+	const page = fakePage((page) => {
+		const first = fakeRequest("https://example.com/image.png");
+		const second = fakeRequest("https://example.com/image.png");
+		page.emit("request", first);
+		page.emit("request", second);
+		// the first request's body fails after its response arrived
+		page.emit("response", { request: () => first });
+		page.emit("requestfailed", first);
+		setTimeout(() => {
+			secondResponseAt = Date.now();
+			page.emit("response", { request: () => second });
+		}, 3000);
+	});
+	page.$$ = async () => [{ screenshot: async () => { screenshotAt = Date.now(); } }];
+	expect(await takeScreenshot(page)).toBe(true);
+	expect(screenshotAt).toBeGreaterThanOrEqual(secondResponseAt);
+}, 20000);
