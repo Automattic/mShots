@@ -82,9 +82,13 @@ const PAGES = {
 		fetch('http://127.0.0.1:${PORT}/cdn-cgi/challenge-platform/h/b/cross-origin', { method: 'POST', mode: 'no-cors', body: 'x' }).catch(() => {});
 	</script>`,
 	// an iframe on another origin can POST to its own origin's challenge path
-	"/challenge-iframe.html": `<iframe src="http://127.0.0.1:${PORT}/challenge-iframe-content.html"></iframe>`,
+	"/challenge-iframe.html": `<iframe src="http://127.0.0.1:${PORT}/challenge-iframe-content.html"></iframe>
+		<iframe srcdoc="<script>fetch('/cdn-cgi/challenge-platform/h/b/srcdoc', { method: 'POST', body: 'x' })</script>"></iframe>`,
 	"/challenge-iframe-content.html": `<script>
 		fetch('/cdn-cgi/challenge-platform/h/b/iframe', { method: 'POST', body: 'x' }).catch(() => {});
+		new Worker(URL.createObjectURL(new Blob([
+			"fetch(self.location.origin + '/cdn-cgi/challenge-platform/h/b/iframe-worker', { method: 'POST', body: 'x' })"
+		])));
 		fetch('http://localhost:${PORT}/cdn-cgi/challenge-platform/h/b/iframe-cross-origin', { method: 'POST', mode: 'no-cors', body: 'x' }).catch(() => {});
 	</script>`,
 	// a cross-origin iframe still loads
@@ -249,9 +253,13 @@ test("bot-check verification requests are allowed", async () => {
 	]);
 }, 15000);
 
-test("an iframe's bot-check requests are checked against the iframe's origin", async () => {
+test("bot-check requests are checked against the origin that sent them",  async () => {
 	await snap("/challenge-iframe.html");
-	expect(nonGets()).toEqual(["POST /cdn-cgi/challenge-platform/h/b/iframe"]);
+	expect(nonGets().sort()).toEqual([
+		"POST /cdn-cgi/challenge-platform/h/b/iframe",
+		"POST /cdn-cgi/challenge-platform/h/b/iframe-worker",
+		"POST /cdn-cgi/challenge-platform/h/b/srcdoc",
+	]);
 }, 15000);
 
 test("cross-origin iframes still load", async () => {
