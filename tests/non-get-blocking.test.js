@@ -68,9 +68,17 @@ const PAGES = {
 			fetch(path, { method: 'POST', body: 'x' }).catch(() => {});
 		}
 		fetch('/sink/fetch-post', { method: 'POST', body: 'x' }).catch(() => {});
-		// only POST, and only on the page's own origin
+		// only POST, only the exact paths, and only on the frame's own origin
 		fetch('/cdn-cgi/challenge-platform/h/b/put', { method: 'PUT', body: 'x' }).catch(() => {});
+		fetch('/_Incapsula_Resource_x', { method: 'POST', body: 'x' }).catch(() => {});
+		fetch('/abc123/xhr/api/v2/collector-x', { method: 'POST', body: 'x' }).catch(() => {});
 		fetch('http://127.0.0.1:${PORT}/cdn-cgi/challenge-platform/h/b/cross-origin', { method: 'POST', mode: 'no-cors', body: 'x' }).catch(() => {});
+	</script>`,
+	// an iframe on another origin can POST to its own origin's challenge path
+	"/challenge-iframe.html": `<iframe src="http://127.0.0.1:${PORT}/challenge-iframe-content.html"></iframe>`,
+	"/challenge-iframe-content.html": `<script>
+		fetch('/cdn-cgi/challenge-platform/h/b/iframe', { method: 'POST', body: 'x' }).catch(() => {});
+		fetch('http://localhost:${PORT}/cdn-cgi/challenge-platform/h/b/iframe-cross-origin', { method: 'POST', mode: 'no-cors', body: 'x' }).catch(() => {});
 	</script>`,
 	// a cross-origin iframe still loads
 	"/iframe.html": `<iframe src="http://127.0.0.1:${PORT}/iframe-content.html"></iframe>`,
@@ -202,6 +210,11 @@ test("bot-check verification requests are allowed", async () => {
 		"POST /abc123/xhr/api/v2/collector",
 		"POST /cdn-cgi/challenge-platform/h/b/flow",
 	]);
+}, 15000);
+
+test("an iframe's bot-check requests are checked against the iframe's origin", async () => {
+	await snap("/challenge-iframe.html");
+	expect(nonGets()).toEqual(["POST /cdn-cgi/challenge-platform/h/b/iframe"]);
 }, 15000);
 
 test("cross-origin iframes still load", async () => {
