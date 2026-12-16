@@ -27,6 +27,11 @@ const PAGES = {
 		fetch('/sink/fetch-post', { method: 'POST', body: 'x' }).catch(() => {});
 		navigator.sendBeacon('/sink/beacon', 'x');
 	</script>`,
+	// HEAD and OPTIONS without a body (as CORS preflights send) are allowed
+	"/head-options.html": `<script>
+		fetch('/sink/head', { method: 'HEAD' }).catch(() => {});
+		fetch('/sink/options', { method: 'OPTIONS' }).catch(() => {});
+	</script>`,
 	// OPTIONS is allowed for CORS preflights, but not with a body
 	"/options.html": `<script>
 		fetch('/sink/options', { method: 'OPTIONS', body: 'x' }).catch(() => {});
@@ -34,10 +39,12 @@ const PAGES = {
 	// from new windows, and a service worker one registers
 	"/popup.html": `<a id="a" href="/popup-target.html" target="_blank">x</a>
 		<form id="f" action="/popup-target.html" target="_blank"></form>
+		<form id="p" method="POST" action="/popup-target.html" target="_blank"><input name="u" value="x"></form>
 		<script>
 		window.open('/popup-target.html');
 		document.getElementById('a').click();
 		document.getElementById('f').submit();
+		document.getElementById('p').submit();
 	</script>`,
 	"/popup-target.html": `<script>
 		fetch('/sink/popup-post', { method: 'POST', body: 'x' }).catch(() => {});
@@ -196,6 +203,36 @@ test("new windows don't load anything", async () => {
 	expect(received).not.toContain("GET /popup-target.html");
 	expect(received).not.toContain("GET /popup-target.html?");
 }, 15000);
+
+test("HEAD and OPTIONS requests without a body are allowed", async () => {
+	await snap("/head-options.html");
+	expect(received).toContain("HEAD /sink/head");
+	expect(received).toContain("OPTIONS /sink/options");
+}, 15000);
+
+test("bot-check vendor hosts are allowed for POST over HTTPS only", () => {
+	const allowed = (method, url) => snapshot.is_allowed_non_get(method, url, null);
+	for (const url of [
+		"https://1c5c1ecf7303.62a439d0.ap-southeast-2.token.awswaf.com/abc/verify",
+		"https://1c5c1ecf7303.62a439d0.ap-southeast-2.captcha.awswaf.com/abc/verify",
+		"https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/flow",
+		"https://api-js.datadome.co/js/",
+		"https://collector-pxabc123.px-cloud.net/api/v2/collector",
+	]) {
+		expect(allowed("POST", url)).toBe(true);
+		expect(allowed("PUT", url)).toBe(false);
+		expect(allowed("POST", url.replace("https:", "http:"))).toBe(false);
+	}
+	for (const url of [
+		"https://awswaf.com.example.com/verify",
+		"https://token.awswaf.com.example.com/verify",
+		"https://challenges.cloudflare.com.example.com/",
+		"https://api-js.datadome.co.example.com/js/",
+		"https://collector-pxabc123.px-cloud.net.example.com/api/v2/collector",
+	]) {
+		expect(allowed("POST", url)).toBe(false);
+	}
+});
 
 test("requests sent while the page closes go through the blacklist", async () => {
 	await snap("/unload-denied.html");
