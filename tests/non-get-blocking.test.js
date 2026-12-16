@@ -115,6 +115,12 @@ const PAGES = {
 		<script type="speculationrules">{"prerender":[{"urls":["/prerendered.html"],"eagerness":"immediate"}]}</script>
 		</template></div>`,
 	"/prerendered.html": `<script>fetch('/sink/prerendered-ran');</script>`,
+	// more verification requests than any bot check needs
+	"/challenge-many.html": `<script>
+		for (let i = 0; i < 30; i++) {
+			fetch('/cdn-cgi/challenge-platform/h/b/many', { method: 'POST', body: 'x' }).catch(() => {});
+		}
+	</script>`,
 	// a request whose check fails
 	"/broken.html": `<script>fetch('/broken/in-page').catch(() => {});</script>`,
 	// a request sent while the page closes, whose check fails
@@ -373,7 +379,15 @@ test("bot-check vendor hosts are allowed for POST over HTTPS only", () => {
 	]) {
 		expect(allowed("POST", url)).toBe(false);
 	}
+	// a vendor's host follows the vendor's rule, whichever origin sends the request
+	const vendor = "http://challenges.cloudflare.com:8080";
+	expect(snapshot.is_allowed_non_get("POST", vendor + "/cdn-cgi/challenge-platform/h/g/flow", vendor)).toBe(false);
 });
+
+test("a host is only sent so many verification requests per snapshot", async () => {
+	await snap("/challenge-many.html");
+	expect(nonGets().length).toEqual(20);
+}, 15000);
 
 test("a new window can't run script or hand APIs back to the page", async () => {
 	await snap("/popup-script.html");
