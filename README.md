@@ -48,7 +48,7 @@ Pages that load their visible content with POST requests may render incomplete w
 
 These restrictions apply in every mode, including `none`:
 
-* Pages and frames don't get service workers, shared workers, `WebSocketStream`, `WebTransport` or `RTCPeerConnection`, and their `WebSocket` never connects. Dedicated workers don't get `WebSocket`, `WebSocketStream` or `WebTransport`.
+* Pages and frames don't get service workers, shared workers, `WebSocketStream`, `WebTransport` or `RTCPeerConnection`, and dedicated workers don't get `WebSocketStream` or `WebTransport`. In both, `WebSocket` never connects.
 * Pages can't open new windows: `window.open()` returns `null`, and links and forms that target a new window do nothing.
 * Pages can't have other pages loaded ahead of time: speculation rules (prefetch and prerender) are ignored.
 * Every request, including ones made outside the page such as while it closes, is checked against the blocklist.

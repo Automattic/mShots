@@ -161,7 +161,11 @@ const PAGES = {
 		seen[where + '.WebSocket never closed'] = 1;
 		const socket = new w.WebSocket('/sink/ws-' + where);
 		socket.onopen = () => seen[where + '.WebSocket opened'] = 1;
-		socket.addEventListener('close', () => delete seen[where + '.WebSocket never closed']);
+		socket.onerror = (event) => {
+			if (event.target !== socket || event.currentTarget !== socket) seen[where + '.WebSocket event target'] = 1;
+			throw new Error('thrown by a handler');
+		};
+		socket.onclose = () => delete seen[where + '.WebSocket never closed'];
 		if ('serviceWorker' in w.navigator) seen[where + '.serviceWorker'] = 1;
 		if (w.open() !== null) seen[where + '.open'] = 1;
 		if (w.document.open('about:blank', '_blank', '') !== null) seen[where + '.document.open'] = 1;
@@ -200,7 +204,8 @@ app.use((req, res, next) => {
 app.get("/document.svg", (req, res) => res.type("image/svg+xml").send(SVG));
 app.get("/worker-apis.js", (req, res) => res.type("text/javascript").send(`
 	if (location.search === '?nest') new Worker('/worker-apis.js?nested');
-	fetch('/sink/worker-apis' + location.search + '?' + typeof WebSocket + ',' + typeof WebSocketStream + ',' + typeof WebTransport);
+	new WebSocket('ws://' + location.host + '/sink/ws-worker').onclose = () =>
+		fetch('/sink/worker-apis' + location.search + '?' + typeof WebSocketStream + ',' + typeof WebTransport);
 `));
 app.get("/worker.js", (req, res) => res.type("text/javascript").send(WORKER));
 app.get("/speculation-header.html", (req, res) => res.set("Speculation-Rules", '"/speculation-rules.json"').type("text/html").send("<p>x</p>"));
@@ -371,15 +376,16 @@ test("cross-origin iframes still load, with the same APIs as the page", async ()
 	expect(received.filter((r) => r.startsWith("WS "))).toEqual([]);
 }, 15000);
 
-test("dedicated workers don't get WebSocket, WebSocketStream or WebTransport", async () => {
+test("dedicated workers don't get WebSocketStream or WebTransport, and their WebSocket never connects", async () => {
 	await snap("/worker-apis.html");
 	const reports = received.filter((r) => r.startsWith("GET /sink/worker-apis")).sort();
 	expect(reports).toEqual([
-		"GET /sink/worker-apis?module?undefined,undefined,undefined",
-		"GET /sink/worker-apis?nest?undefined,undefined,undefined",
-		"GET /sink/worker-apis?nested?undefined,undefined,undefined",
-		"GET /sink/worker-apis?undefined,undefined,undefined",
+		"GET /sink/worker-apis?module?undefined,undefined",
+		"GET /sink/worker-apis?nest?undefined,undefined",
+		"GET /sink/worker-apis?nested?undefined,undefined",
+		"GET /sink/worker-apis?undefined,undefined",
 	]);
+	expect(received.filter((r) => r.startsWith("WS "))).toEqual([]);
 }, 15000);
 
 test("pages and their iframes get none of the APIs that bypass request interception", async () => {
