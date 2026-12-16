@@ -14,11 +14,13 @@ const express = require("express");
 const PORT = 3002;
 const BASE = `http://localhost:${PORT}`;
 
-// one non-GET subresource request, then a non-GET navigation
+// one non-GET subresource request, then a non-GET navigation, then a beacon
+// sent while the page closes
 const PAGE = `<html><body>
 	<form id="f" method="POST" action="/sink/form"><input name="u" value="x"></form>
 	<script>
 		fetch('/sink/fetch-post', { method: 'POST', body: 'x' }).catch(() => {});
+		addEventListener('pagehide', () => navigator.sendBeacon('/sink/pagehide-beacon', 'x'));
 		setTimeout(() => document.getElementById('f').submit(), 200);
 	</script>
 </body></html>`;
@@ -29,7 +31,7 @@ app.use((req, res, next) => {
 	received.push(`${req.method} ${req.originalUrl}`);
 	next();
 });
-app.get("/page.html", (req, res) => res.type("text/html").send(PAGE));
+app.get("/page-:mode.html", (req, res) => res.type("text/html").send(PAGE));
 app.all("/sink/*path", (req, res) => res.send("ok"));
 
 let staticServer;
@@ -46,9 +48,9 @@ const nonGets = () => received.filter((r) => !r.startsWith("GET ") && !r.startsW
 
 // MSHOTS_BLOCK_NON_GET is read when lib/snapshot.js loads, so load a fresh copy for each value
 describe.each([
-	[ "navigation", [ "POST /sink/fetch-post" ] ],
-	[ "NONE", [ "POST /sink/fetch-post", "POST /sink/form" ] ],
-	[ "0", [ "POST /sink/fetch-post", "POST /sink/form" ] ],
+	[ "navigation", [ "POST /sink/fetch-post", "POST /sink/pagehide-beacon" ] ],
+	[ "NONE", [ "POST /sink/fetch-post", "POST /sink/form", "POST /sink/pagehide-beacon" ] ],
+	[ "0", [ "POST /sink/fetch-post", "POST /sink/form", "POST /sink/pagehide-beacon" ] ],
 	[ "all", [] ],
 	[ "unexpected", [] ],
 ])("MSHOTS_BLOCK_NON_GET=%s", (mode, expected) => {
@@ -82,11 +84,19 @@ describe.each([
 	});
 
 	test(`lets through ${expected.length ? expected.join(" and ") : "no non-GET requests"}`, async () => {
+		const logStart = fs.existsSync("logs/mshots.log") ? fs.statSync("logs/mshots.log").size : 0;
 		await new Promise((resolve) => {
 			mockSend.mockImplementationOnce(resolve);
-			snapshot.add_to_queue({ url: BASE + "/page.html", file: tempFile, width: 1280, height: 720 });
+			snapshot.add_to_queue({ url: `${BASE}/page-${mode}.html`, file: tempFile, width: 1280, height: 720 });
 		});
 		await new Promise((r) => setTimeout(r, 500));
 		expect(nonGets()).toEqual(expected);
+
+		// each non-GET request is logged once, in the summary or as a late request
+		const lines = fs.readFileSync("logs/mshots.log", "utf8").slice(logStart).split("\n")
+			.filter((line) => line.includes(`snapshot=${BASE}/page-${mode}.html`));
+		const summary = lines.find((line) => line.includes("NON_GET_SUMMARY"));
+		const late = lines.filter((line) => line.endsWith("(finished)"));
+		expect(Number(summary.match(/total=(\d+)/)[1]) + late.length).toEqual(3);
 	}, 15000);
 });
