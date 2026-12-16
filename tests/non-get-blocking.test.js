@@ -90,6 +90,11 @@ const PAGES = {
 		s.textContent = '${SPECULATION("dynamic")}';
 		document.head.appendChild(s);
 		</script>`,
+	// allowed requests that are redirected somewhere that isn't allowed
+	"/challenge-redirect.html": `<script>
+		fetch('/cdn-cgi/challenge-platform/h/b/redirect-other', { method: 'POST', body: 'x' }).catch(() => {});
+		fetch('/cdn-cgi/challenge-platform/h/b/redirect-same', { method: 'POST', body: 'x' }).catch(() => {});
+	</script>`,
 	// a request whose check fails
 	"/broken.html": `<script>fetch('/broken/in-page').catch(() => {});</script>`,
 	// a request sent while the page closes, whose check fails
@@ -200,6 +205,8 @@ app.get("/sw.js", (req, res) => res.type("text/javascript").send(
 for (const [path, body] of Object.entries(PAGES)) {
   app.get(path, (req, res) => res.type("text/html").send(`<html><body>${body}</body></html>`));
 }
+app.all("/cdn-cgi/challenge-platform/h/b/redirect-:where", (req, res) => res.redirect(307,
+	("other" === req.params.where ? `http://127.0.0.1:${PORT}` : "") + "/sink/redirected-" + req.params.where));
 app.all(["/cdn-cgi/*path", "/_Incapsula_Resource", "/abc123/*path", "/.well-known/*path"], (req, res) => res.send("ok"));
 app.all("/sink/*path", (req, res) => res.send("ok"));
 
@@ -259,6 +266,14 @@ test.each(["/speculation.html", "/speculation-header.html"])("%s doesn't get oth
 	const result = await snap(path);
 	expect(result.payload.status).toEqual(0);
 	expect(received.filter((r) => r.includes("/sink/") || r.includes("rules.json"))).toEqual([]);
+}, 15000);
+
+test("an allowed request isn't followed to a URL that is not allowed", async () => {
+	await snap("/challenge-redirect.html");
+	expect(nonGets().sort()).toEqual([
+		"POST /cdn-cgi/challenge-platform/h/b/redirect-other",
+		"POST /cdn-cgi/challenge-platform/h/b/redirect-same",
+	]);
 }, 15000);
 
 test("new windows don't load anything", async () => {
