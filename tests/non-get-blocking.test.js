@@ -60,14 +60,14 @@ const PAGES = {
 	</script>`,
 	// a named window opened by a link, then scripted with a javascript: link
 	"/popup-script.html": `<a id="a" target="w" href="about:blank">a</a>
-		<a id="b" target="w" href="javascript:opener.WebSocket = window.WebSocket; void 0">b</a>
+		<a id="b" target="w" href="javascript:opener.fromNewWindow = 1; void 0">b</a>
 		<a id="c" target="_blank" rel="noopener" href="/popup-target.html">c</a>
 		<script>
 		document.getElementById('a').click();
 		document.getElementById('c').click();
 		setTimeout(() => {
 			document.getElementById('b').click();
-			setTimeout(() => fetch('/sink/popup-script?' + typeof WebSocket), 300);
+			setTimeout(() => fetch('/sink/popup-script?' + typeof fromNewWindow), 300);
 		}, 300);
 	</script>`,
 	// from a shared worker
@@ -137,31 +137,36 @@ const PAGES = {
 	// a cross-origin iframe still loads
 	"/iframe.html": `<iframe src="http://127.0.0.1:${PORT}/iframe-content.html"></iframe>`,
 	"/iframe-content.html": `<script>
-		const seen = ['WebSocket', 'WebSocketStream', 'WebTransport', 'RTCPeerConnection', 'SharedWorker']
+		const seen = ['WebSocketStream', 'WebTransport', 'RTCPeerConnection', 'SharedWorker']
 			.filter((name) => typeof window[name] !== 'undefined');
 		if ('serviceWorker' in navigator) seen.push('serviceWorker');
 		if (open() !== null) seen.push('open');
-		fetch('/sink/iframe-ran?' + seen.join(','));
+		new WebSocket('ws://' + location.host + '/sink/ws-iframe').onclose = () => fetch('/sink/iframe-ran?' + seen.join(','));
 	</script>`,
 	// beacons sent while the page closes
 	"/unload-beacon.html": `<script>
 		addEventListener('pagehide', () => navigator.sendBeacon('/sink/pagehide-beacon', 'x'));
 		addEventListener('visibilitychange', () => navigator.sendBeacon('/sink/visibility-beacon', 'x'));
 	</script>`,
-	// reports which of the removed APIs a page and an about:blank iframe still see
+	// reports which of the removed APIs a page and an about:blank iframe still see,
+	// and whether their WebSocket connects
 	"/apis.html": `<script>
 		const ifr = document.createElement('iframe');
 		document.body.appendChild(ifr);
 		const seen = {};
 		for (const [where, w] of [['top', window], ['iframe', ifr.contentWindow]]) {
-		for (const name of ['WebSocket', 'WebSocketStream', 'WebTransport', 'RTCPeerConnection', 'SharedWorker']) {
+		for (const name of ['WebSocketStream', 'WebTransport', 'RTCPeerConnection', 'SharedWorker']) {
 			if (typeof w[name] !== 'undefined') seen[where + '.' + name] = 1;
 		}
+		seen[where + '.WebSocket never closed'] = 1;
+		const socket = new w.WebSocket('/sink/ws-' + where);
+		socket.onopen = () => seen[where + '.WebSocket opened'] = 1;
+		socket.addEventListener('close', () => delete seen[where + '.WebSocket never closed']);
 		if ('serviceWorker' in w.navigator) seen[where + '.serviceWorker'] = 1;
 		if (w.open() !== null) seen[where + '.open'] = 1;
 		if (w.document.open('about:blank', '_blank', '') !== null) seen[where + '.document.open'] = 1;
 		}
-		fetch('/sink/apis?' + Object.keys(seen).join(','));
+		setTimeout(() => fetch('/sink/apis?' + Object.keys(seen).join(',')), 300);
 	</script>`,
 	// a form that submits itself as soon as the page loads
 	// the same, submitted while the page is still being parsed
@@ -217,6 +222,10 @@ let mockSend;
 
 beforeAll(async () => {
 	staticServer = app.listen(PORT);
+	staticServer.on("upgrade", (req, socket) => {
+		received.push(`WS ${req.url}`);
+		socket.destroy();
+	});
 	browser = await snapshot.init_browser();
 });
 
@@ -359,6 +368,7 @@ test.each(["/broken.html", "/unload-broken.html"])("a request from %s whose chec
 test("cross-origin iframes still load, with the same APIs as the page", async () => {
 	await snap("/iframe.html");
 	expect(received).toContain("GET /sink/iframe-ran?");
+	expect(received.filter((r) => r.startsWith("WS "))).toEqual([]);
 }, 15000);
 
 test("dedicated workers don't get WebSocket, WebSocketStream or WebTransport", async () => {
@@ -375,6 +385,7 @@ test("dedicated workers don't get WebSocket, WebSocketStream or WebTransport", a
 test("pages and their iframes get none of the APIs that bypass request interception", async () => {
 	await snap("/apis.html");
 	expect(received).toContain("GET /sink/apis?");
+	expect(received.filter((r) => r.startsWith("WS "))).toEqual([]);
 }, 15000);
 
 test.each(["/autosubmit.html", "/autosubmit-now.html"])("%s keeps its own content in the screenshot", async (path) => {
