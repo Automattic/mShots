@@ -24,6 +24,11 @@ const WORKER = `
 	fetch('/sink/worker-post', { method: 'POST', body: 'x' }).catch(() => {});
 `;
 
+const SPECULATION = (name) => JSON.stringify({
+	prefetch: [{ urls: [`/sink/prefetch-${name}`, `http://127.0.0.1:${PORT}/sink/prefetch-other-${name}`], eagerness: "immediate" }],
+	prerender: [{ urls: [`/sink/prerender-${name}`], eagerness: "immediate" }],
+});
+
 const PAGES = {
 	// fetch() and sendBeacon() from the page
 	"/page-post.html": `<script>
@@ -77,6 +82,14 @@ const PAGES = {
 	"/unload-denied.html": `<script>
 		addEventListener('pagehide', () => fetch('/denied/pagehide', { keepalive: true }));
 	</script>`,
+	// asks for other pages to be loaded ahead of time, in each way a page can
+	"/speculation.html": `<script type="speculationrules">${SPECULATION("static")}</script>
+		<script>
+		const s = document.createElement('script');
+		s.type = 'speculationrules';
+		s.textContent = '${SPECULATION("dynamic")}';
+		document.head.appendChild(s);
+		</script>`,
 	// a request whose check fails
 	"/broken.html": `<script>fetch('/broken/in-page').catch(() => {});</script>`,
 	// a request sent while the page closes, whose check fails
@@ -180,6 +193,8 @@ app.get("/worker-apis.js", (req, res) => res.type("text/javascript").send(`
 	fetch('/sink/worker-apis' + location.search + '?' + typeof WebSocket + ',' + typeof WebSocketStream + ',' + typeof WebTransport);
 `));
 app.get("/worker.js", (req, res) => res.type("text/javascript").send(WORKER));
+app.get("/speculation-header.html", (req, res) => res.set("Speculation-Rules", '"/speculation-rules.json"').type("text/html").send("<p>x</p>"));
+app.get("/speculation-rules.json", (req, res) => res.type("application/speculationrules+json").send(SPECULATION("header")));
 app.get("/sw.js", (req, res) => res.type("text/javascript").send(
   "fetch('/sink/sw-post', { method: 'POST', body: 'x' }).catch(() => {});"));
 for (const [path, body] of Object.entries(PAGES)) {
@@ -238,6 +253,12 @@ test.each([
 	const result = await snap(path);
 	expect(result.payload.status).toEqual(0);
 	expect(nonGets()).toEqual([]);
+}, 15000);
+
+test.each(["/speculation.html", "/speculation-header.html"])("%s doesn't get other pages loaded ahead of time", async (path) => {
+	const result = await snap(path);
+	expect(result.payload.status).toEqual(0);
+	expect(received.filter((r) => r.includes("/sink/") || r.includes("rules.json"))).toEqual([]);
 }, 15000);
 
 test("new windows don't load anything", async () => {
