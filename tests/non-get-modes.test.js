@@ -14,7 +14,8 @@ const express = require("express");
 const PORT = 3002;
 const BASE = `http://localhost:${PORT}`;
 
-// two non-GET subresource requests and a beacon (with fragments), a POST form that
+// two non-GET subresource requests and a beacon (with fragments), a
+// verification request, a POST form that
 // tries to open a new window (never sent, as new windows can't open), then a
 // non-GET navigation. The pagehide beacon is only sent when that navigation
 // goes ahead; this page's beacon doesn't get out while it is closed
@@ -24,6 +25,7 @@ const PAGE = `<html><body>
 	<script>
 		fetch('/sink/fetch-post', { method: 'POST', body: 'x' }).catch(() => {});
 		fetch('/sink/fetch-post#fragment', { method: 'POST', body: 'x' }).catch(() => {});
+		fetch('/cdn-cgi/challenge-platform/h/b/flow', { method: 'POST', body: 'x' }).catch(() => {});
 		navigator.sendBeacon('/sink/beacon#fragment', 'x');
 		document.getElementById('w').submit();
 		addEventListener('pagehide', () => navigator.sendBeacon('/sink/pagehide-beacon#fragment', 'x'));
@@ -43,7 +45,7 @@ app.get("/late-first.html", (req, res) => res.type("text/html").send(
 	"<script>addEventListener('pagehide', () => navigator.sendBeacon('/slow-redirect', 'x'));</script>"));
 app.get("/late-second.html", (req, res) => res.type("text/html").send("<p>quiet</p>"));
 app.all("/slow-redirect", (req, res) => setTimeout(() => res.redirect(307, "/sink/late"), 1500));
-app.all("/sink/*path", (req, res) => res.send("ok"));
+app.all(["/sink/*path", "/cdn-cgi/*path"], (req, res) => res.send("ok"));
 
 let staticServer;
 
@@ -59,11 +61,12 @@ const nonGets = () => received.filter((r) => !r.startsWith("GET ") && !r.startsW
 
 // MSHOTS_BLOCK_NON_GET is read when lib/snapshot.js loads, so load a fresh copy for each value
 describe.each([
-	[ "navigation", [ "POST /sink/beacon", "POST /sink/fetch-post", "POST /sink/fetch-post" ] ],
-	[ "NONE", [ "POST /sink/beacon", "POST /sink/fetch-post", "POST /sink/fetch-post", "POST /sink/form", "POST /sink/pagehide-beacon" ] ],
-	[ "0", [ "POST /sink/beacon", "POST /sink/fetch-post", "POST /sink/fetch-post", "POST /sink/form", "POST /sink/pagehide-beacon" ] ],
-	[ "all", [] ],
-	[ "unexpected", [] ],
+	[ "navigation", [ "POST /cdn-cgi/challenge-platform/h/b/flow", "POST /sink/beacon", "POST /sink/fetch-post", "POST /sink/fetch-post" ] ],
+	[ "NONE", [ "POST /cdn-cgi/challenge-platform/h/b/flow", "POST /sink/beacon", "POST /sink/fetch-post", "POST /sink/fetch-post", "POST /sink/form", "POST /sink/pagehide-beacon" ] ],
+	[ "0", [ "POST /cdn-cgi/challenge-platform/h/b/flow", "POST /sink/beacon", "POST /sink/fetch-post", "POST /sink/fetch-post", "POST /sink/form", "POST /sink/pagehide-beacon" ] ],
+	[ "all", [ "POST /cdn-cgi/challenge-platform/h/b/flow" ] ],
+	[ "unexpected", [ "POST /cdn-cgi/challenge-platform/h/b/flow" ] ],
+	[ "strict", [] ],
 ])("MSHOTS_BLOCK_NON_GET=%s", (mode, expected) => {
 	let snapshot;
 	let browser;
@@ -108,7 +111,7 @@ describe.each([
 			.filter((line) => line.includes(`snapshot=${BASE}/page-${mode}.html`));
 		const summary = lines.find((line) => line.includes("NON_GET_SUMMARY"));
 		const late = lines.filter((line) => line.endsWith("(finished)"));
-		expect(Number(summary.match(/total=(\d+)/)[1]) + late.length).toEqual(expected.includes("POST /sink/pagehide-beacon") ? 5 : 4);
+		expect(Number(summary.match(/total=(\d+)/)[1]) + late.length).toEqual(expected.includes("POST /sink/pagehide-beacon") ? 6 : 5);
 	}, 15000);
 
 	(mode === "NONE" ? test : test.skip)("leaves no request from a closing page to the next snapshot", async () => {
