@@ -312,6 +312,7 @@ test("bot-check vendor hosts are allowed for POST over HTTPS only", () => {
 	const allowed = (method, url) => snapshot.is_allowed_non_get(method, url, null);
 	for (const url of [
 		"https://1c5c1ecf7303.62a439d0.ap-southeast-2.token.awswaf.com/abc/verify",
+		"https://1c5c1ecf7303.62a439d0.ap-southeast-2.token.awswaf.com/1c5c1ecf7303/224464cb1328/8662bb3826ff/mp_verify",
 		"https://1c5c1ecf7303.62a439d0.ap-southeast-2.captcha.awswaf.com/abc/verify",
 		"https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/flow",
 		"https://api-js.datadome.co/js/",
@@ -328,6 +329,8 @@ test("bot-check vendor hosts are allowed for POST over HTTPS only", () => {
 		"https://challenges.cloudflare.com.example.com/",
 		"https://api-js.datadome.co.example.com/js/",
 		"https://collector-pxabc123.px-cloud.net.example.com/api/v2/collector",
+		"https://1c5c1ecf7303.62a439d0.ap-southeast-2.token.awswaf.com/other",
+		"https://1c5c1ecf7303.62a439d0.ap-southeast-2.token.awswaf.com/abc/verify/other",
 		"https://challenges.cloudflare.com/other",
 		"https://api-js.datadome.co/other",
 		"https://collector-pxabc123.px-cloud.net/other",
