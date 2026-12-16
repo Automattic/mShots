@@ -132,6 +132,7 @@ const PAGES = {
 		}
 		if ('serviceWorker' in w.navigator) seen[where + '.serviceWorker'] = 1;
 		if (w.open() !== null) seen[where + '.open'] = 1;
+		if (w.document.open('about:blank', '_blank', '') !== null) seen[where + '.document.open'] = 1;
 		}
 		fetch('/sink/apis?' + Object.keys(seen).join(','));
 	</script>`,
