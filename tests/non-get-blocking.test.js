@@ -86,7 +86,7 @@ const PAGES = {
 		document.body.appendChild(ifr);
 		const seen = {};
 		for (const [where, w] of [['top', window], ['iframe', ifr.contentWindow]]) {
-		for (const name of ['WebSocket', 'WebTransport', 'RTCPeerConnection', 'SharedWorker']) {
+		for (const name of ['WebSocket', 'WebSocketStream', 'WebTransport', 'RTCPeerConnection', 'SharedWorker']) {
 			if (typeof w[name] !== 'undefined') seen[where + '.' + name] = 1;
 		}
 		if ('serviceWorker' in w.navigator) seen[where + '.serviceWorker'] = 1;
@@ -121,7 +121,7 @@ app.use((req, res, next) => {
 app.get("/document.svg", (req, res) => res.type("image/svg+xml").send(SVG));
 app.get("/worker-apis.js", (req, res) => res.type("text/javascript").send(`
 	if (location.search === '?nest') new Worker('/worker-apis.js?nested');
-	fetch('/sink/worker-apis' + location.search + '?' + typeof WebSocket + ',' + typeof WebTransport);
+	fetch('/sink/worker-apis' + location.search + '?' + typeof WebSocket + ',' + typeof WebSocketStream + ',' + typeof WebTransport);
 `));
 app.get("/worker.js", (req, res) => res.type("text/javascript").send(WORKER));
 app.get("/sw.js", (req, res) => res.type("text/javascript").send(
@@ -209,14 +209,14 @@ test("cross-origin iframes still load", async () => {
 	expect(received).toContain("GET /sink/iframe-ran");
 }, 15000);
 
-test("dedicated workers don't get WebSocket or WebTransport", async () => {
+test("dedicated workers don't get WebSocket, WebSocketStream or WebTransport", async () => {
 	await snap("/worker-apis.html");
 	const reports = received.filter((r) => r.startsWith("GET /sink/worker-apis")).sort();
 	expect(reports).toEqual([
-		"GET /sink/worker-apis?module?undefined,undefined",
-		"GET /sink/worker-apis?nest?undefined,undefined",
-		"GET /sink/worker-apis?nested?undefined,undefined",
-		"GET /sink/worker-apis?undefined,undefined",
+		"GET /sink/worker-apis?module?undefined,undefined,undefined",
+		"GET /sink/worker-apis?nest?undefined,undefined,undefined",
+		"GET /sink/worker-apis?nested?undefined,undefined,undefined",
+		"GET /sink/worker-apis?undefined,undefined,undefined",
 	]);
 }, 15000);
 
