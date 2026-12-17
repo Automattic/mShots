@@ -150,6 +150,10 @@ const PAGES = {
 	</script>`,
 	// a page with no root element, which the page's size can't be read from
 	"/no-root.html": `<script>document.documentElement.remove();</script>`,
+	// goes to, and loads, URLs with a user name and password in them
+	"/credentials.html": `<iframe src="http://admin:right@localhost:${PORT}/secret?iframe"></iframe>
+		<img src="http://admin:right@localhost:${PORT}/secret?img">
+		<script>setTimeout(() => location.href = 'http://admin:right@localhost:${PORT}/secret?navigation', 100);</script>`,
 	// leaves a cookie, stored data and a cached response behind, then reports what it found
 	"/state.html": `<script>
 		const found = [document.cookie, localStorage.getItem('seen')].filter(Boolean);
@@ -260,10 +264,13 @@ const SVG = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:h="http://www.w3.org/
 
 let received = [];
 const app = express();
+let authorized = [];
 app.use((req, res, next) => {
   received.push(`${req.method} ${req.originalUrl}`);
+  if (req.headers.authorization) authorized.push(req.originalUrl);
   next();
 });
+app.get("/secret", (req, res) => res.status(401).set("WWW-Authenticate", 'Basic realm="x"').send("no"));
 app.get("/document.svg", (req, res) => res.type("image/svg+xml").send(SVG));
 app.get("/worker-apis.js", (req, res) => res.type("text/javascript").send(`
 	if (location.search === '?nest') new Worker('/worker-apis.js?nested');
@@ -307,6 +314,7 @@ afterAll(async () => {
 
 beforeEach(() => {
 	received = [];
+	authorized = [];
 	tempFile = tmp.fileSync().name;
 	mockSend = jest.spyOn(process, "send");
 });
@@ -385,6 +393,17 @@ test("a snapshot that fails part way is reported, and its context is closed", as
 	expect(result.payload.status).not.toEqual(0);
 	expect(browser.browserContexts().length).toEqual(1);
 	expect((await snap("/iframe.html")).payload.status).toEqual(0);
+}, 20000);
+
+test("user names and passwords in URLs are never used", async () => {
+	const direct = await new Promise((resolve) => {
+		mockSend.mockImplementationOnce(resolve);
+		snapshot.add_to_queue({ url: `http://admin:right@localhost:${PORT}/secret?direct`, file: tempFile, width: 1280, height: 720 });
+	});
+	expect(direct.payload.status).not.toEqual(0);
+	await snap("/credentials.html");
+	expect(authorized).toEqual([]);
+	expect(received.filter((r) => r.includes("/secret?") && !r.endsWith("?direct"))).toEqual([]);
 }, 20000);
 
 test("init_browser starts one browser, however often it is called", async () => {
