@@ -141,6 +141,13 @@ const PAGES = {
 			fetch('/cdn-cgi/challenge-platform/h/b/many', { method: 'POST', body: 'x' }).catch(() => {});
 		}
 	</script>`,
+	// verification requests sent while the page goes to the next one
+	"/challenge-unload.html": `<script>
+		addEventListener('pagehide', () => {
+			for (let i = 0; i < 3; i++) navigator.sendBeacon('/cdn-cgi/challenge-platform/h/b/unload', 'x');
+		});
+		setTimeout(() => location.href = '/iframe-content.html', 100);
+	</script>`,
 	// leaves a cookie, stored data and a cached response behind, then reports what it found
 	"/state.html": `<script>
 		const found = [document.cookie, localStorage.getItem('seen')].filter(Boolean);
@@ -420,6 +427,15 @@ test("bot-check vendor hosts are allowed for POST over HTTPS only", () => {
 test("a host is only sent so many verification requests per snapshot", async () => {
 	await snap("/challenge-many.html");
 	expect(nonGets().length).toEqual(20);
+}, 15000);
+
+test("verification requests sent while a page closes are sent, and counted once", async () => {
+	const logStart = fs.statSync("logs/mshots.log").size;
+	await snap("/challenge-unload.html");
+	expect(nonGets()).toEqual(Array(3).fill("POST /cdn-cgi/challenge-platform/h/b/unload"));
+	const summary = fs.readFileSync("logs/mshots.log").subarray(logStart).toString("utf8").split("\n")
+		.find((line) => line.includes(`NON_GET_SUMMARY`) && line.includes("challenge-unload.html"));
+	expect(summary).toMatch(/total=3 /);
 }, 15000);
 
 test("all hosts together are only sent so many verification requests per snapshot", () => {
