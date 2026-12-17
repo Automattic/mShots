@@ -154,6 +154,10 @@ const PAGES = {
 	"/credentials.html": `<iframe src="http://admin:right@localhost:${PORT}/secret?iframe"></iframe>
 		<img src="http://admin:right@localhost:${PORT}/secret?img">
 		<script>setTimeout(() => location.href = 'http://admin:right@localhost:${PORT}/secret?navigation', 100);</script>`,
+	// many requests that are blocked
+	"/many-blocked.html": `<script>
+		for (let i = 0; i < 300; i++) fetch('/sink/many-blocked', { method: 'POST', body: 'x' }).catch(() => {});
+	</script>`,
 	// leaves a cookie, stored data and a cached response behind, then reports what it found
 	"/state.html": `<script>
 		const found = [document.cookie, localStorage.getItem('seen')].filter(Boolean);
@@ -405,6 +409,15 @@ test("user names and passwords in URLs are never used", async () => {
 	expect(authorized).toEqual([]);
 	expect(received.filter((r) => r.includes("/secret?") && !r.endsWith("?direct"))).toEqual([]);
 }, 20000);
+
+test("only so many lines are logged about single requests", async () => {
+	const logStart = fs.statSync("logs/mshots.log").size;
+	await snap("/many-blocked.html");
+	const lines = fs.readFileSync("logs/mshots.log").subarray(logStart).toString("utf8").split("\n")
+		.filter((line) => line.includes("snapshot=" + BASE + "/many-blocked.html"));
+	expect(lines.find((line) => line.includes("NON_GET_SUMMARY"))).toMatch(/total=300 /);
+	expect(lines.length).toBeLessThan(110);
+}, 15000);
 
 test("init_browser starts one browser, however often it is called", async () => {
 	const [first, second] = await Promise.all([snapshot.init_browser(), snapshot.init_browser()]);
