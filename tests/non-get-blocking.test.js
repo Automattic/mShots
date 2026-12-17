@@ -148,6 +148,8 @@ const PAGES = {
 		});
 		setTimeout(() => location.href = '/iframe-content.html', 100);
 	</script>`,
+	// a page with no root element, which the page's size can't be read from
+	"/no-root.html": `<script>document.documentElement.remove();</script>`,
 	// leaves a cookie, stored data and a cached response behind, then reports what it found
 	"/state.html": `<script>
 		const found = [document.cookie, localStorage.getItem('seen')].filter(Boolean);
@@ -377,6 +379,13 @@ test("new windows don't load anything", async () => {
 	expect(received).not.toContain("GET /popup-target.html");
 	expect(received).not.toContain("GET /popup-target.html?");
 }, 15000);
+
+test("a snapshot that fails part way is reported, and its context is closed", async () => {
+	const result = await snap("/no-root.html", { screenWidth: 1000, screenHeight: 600 });
+	expect(result.payload.status).not.toEqual(0);
+	expect(browser.browserContexts().length).toEqual(1);
+	expect((await snap("/iframe.html")).payload.status).toEqual(0);
+}, 20000);
 
 test("init_browser starts one browser, however often it is called", async () => {
 	const [first, second] = await Promise.all([snapshot.init_browser(), snapshot.init_browser()]);
