@@ -130,6 +130,10 @@ const PAGES = {
 	"/speculation-declarative.html": `<div><template shadowrootmode="open">
 		<script type="speculationrules">${SPECULATION("declarative")}</script>
 		</template></div>`,
+	// the same, from a shadow root inside another one
+	"/speculation-declarative-nested.html": `<div><template shadowrootmode="open"><p><template shadowrootmode="open">
+		<script type="speculationrules">${SPECULATION("declarative-nested")}</script>
+		</template></p></template></div>`,
 	// asks for a page to be rendered ahead of time, from markup scripts can't see
 	"/prerender.html": `<div><template shadowrootmode="closed">
 		<script type="speculationrules">{"prerender":[{"urls":["/prerendered.html"],"eagerness":"immediate"}]}</script>
@@ -359,7 +363,7 @@ test.each([
 	expect(nonGets()).toEqual([]);
 }, 15000);
 
-test.each(["/speculation.html", "/speculation-nested.html", "/speculation-header.html", "/speculation-clobbered.html", "/speculation-declarative.html"])("%s doesn't get other pages loaded ahead of time", async (path) => {
+test.each(["/speculation.html", "/speculation-nested.html", "/speculation-header.html", "/speculation-clobbered.html", "/speculation-declarative.html", "/speculation-declarative-nested.html"])("%s doesn't get other pages loaded ahead of time", async (path) => {
 	const result = await snap(path);
 	expect(result.payload.status).toEqual(0);
 	expect(received.filter((r) => r.includes("/sink/") || r.includes("rules.json"))).toEqual([]);
