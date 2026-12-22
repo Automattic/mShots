@@ -405,6 +405,7 @@ test("a snapshot that fails part way is reported, and its context is closed", as
 }, 20000);
 
 test("user names and passwords in URLs are never used", async () => {
+	const logStart = fs.statSync("logs/mshots.log").size;
 	const direct = await new Promise((resolve) => {
 		mockSend.mockImplementationOnce(resolve);
 		snapshot.add_to_queue({ url: `http://admin:right@localhost:${PORT}/secret?direct`, file: tempFile, width: 1280, height: 720 });
@@ -413,6 +414,7 @@ test("user names and passwords in URLs are never used", async () => {
 	await snap("/credentials.html");
 	expect(authorized).toEqual([]);
 	expect(received.filter((r) => r.includes("/secret?") && !r.endsWith("?direct"))).toEqual([]);
+	expect(fs.readFileSync("logs/mshots.log").subarray(logStart).toString("utf8")).not.toContain("admin:right");
 }, 20000);
 
 test("only so many lines are logged about single requests", async () => {
