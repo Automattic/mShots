@@ -489,6 +489,21 @@ test("all hosts together are only sent so many verification requests per snapsho
 	expect(allowed).toEqual(40);
 });
 
+test("requests over one limit don't count towards the other", () => {
+	const stats = snapshot.new_non_get_stats();
+	const send = (host, n) => {
+		let allowed = 0;
+		for (let i = 0; i < n; i++) {
+			if (!snapshot.should_block_non_get(false, "POST", `https://${host}.token.awswaf.com/abc/verify`, null, stats)) allowed++;
+		}
+		return allowed;
+	};
+	expect(send("a", 41)).toEqual(20);
+	expect(send("b", 20)).toEqual(20);
+	expect(send("c", 5)).toEqual(0);
+	expect(stats.allowed.get("c.token.awswaf.com")).toBeUndefined();
+});
+
 test("a new window can't run script or hand APIs back to the page", async () => {
 	await snap("/popup-script.html");
 	expect(received).toContain("GET /sink/popup-script?undefined");
