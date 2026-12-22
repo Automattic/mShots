@@ -400,6 +400,7 @@ test("new windows don't load anything", async () => {
 test("a snapshot that fails part way is reported, and its context is closed", async () => {
 	const result = await snap("/no-root.html", { screenWidth: 1000, screenHeight: 600 });
 	expect(result.payload.status).not.toEqual(0);
+	expect(fs.readFileSync(tempFile).equals(fs.readFileSync("public_html/icons/404.jpg"))).toBe(true);
 	expect(browser.browserContexts().length).toEqual(1);
 	expect((await snap("/iframe.html")).payload.status).toEqual(0);
 }, 20000);
