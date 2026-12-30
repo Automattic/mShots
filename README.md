@@ -32,6 +32,31 @@ Any IP addresses, ranges, or domains that you would like to block access to must
 
 In addition to the blocklist config, production firewall rules must deny the service egress to special-purpose addresses that are not globally reachable (RFC 6890). That includes loopback, link-local, and private ranges. These rules must apply to the address the worker connects to, so that a domain name cannot be used to reach an address that the blocklist should have rejected with a DNS lookup.
 
+#### Request methods
+
+A snapshot only needs GET requests, so other request methods are blocked by default. HEAD requests and CORS preflights (OPTIONS without a body) are allowed. Set `MSHOTS_BLOCK_NON_GET` in the service's environment to change this:
+
+| Value | Behaviour |
+| --- | --- |
+| unset, `all`, `1`, `true`, `yes` | Block all non-GET requests, except the bot-check requests described below (default) |
+| `strict` | Block all non-GET requests, with no exceptions |
+| `navigation` | Only block non-GET page and frame navigations, such as form submissions |
+| `none`, `0`, `false`, `no` | Allow non-GET requests and only log them |
+
+Any other value logs an error and blocks all non-GET requests. Except in `strict` mode, subresource POST requests to bot-check verification endpoints (AWS WAF, Cloudflare challenges and Turnstile, DataDome, HUMAN, Imperva and Vercel) are allowed, up to 20 per host and 40 in all for each snapshot, so sites behind them can still render. Endpoints on a vendor's own host must use HTTPS on the default port, and endpoints served from the site itself are only allowed for the page being snapshotted, on its own origin. Each snapshot with non-GET requests logs a `NON_GET_SUMMARY` line in `logs/mshots.log`, and non-GET navigations are logged as `NON_GET_NAVIGATION`.
+
+Pages that load their visible content with POST requests may render incomplete while blocking is on.
+
+These restrictions apply in every mode, including `none`:
+
+* Pages and frames don't get service workers, shared workers, `WebSocketStream`, `WebTransport` or `RTCPeerConnection`, and dedicated workers don't get `WebSocketStream` or `WebTransport`. In both, `WebSocket` never connects.
+* Pages can't open new windows: `window.open()` returns `null`, and links and forms that target a new window do nothing.
+* Pages are never rendered ahead of time (no prerendering), and requests to prefetch other pages are dropped where the page's markup allows it.
+* Each snapshot runs in its own browser context, so cookies, storage and workers don't carry over to the next one.
+* Requests are checked against the blocklist, including ones made outside the page such as while it closes. A prefetch that still happens is the exception, so the firewall rules above apply to it.
+
+Pages that need any of these to render may still look incomplete with `MSHOTS_BLOCK_NON_GET=none`.
+
 ### Production Deployment
 
 The Automattic Systems Team manages the live deployment of mShots. Once a PR has been reviewed, merge it into master and then make a systems request to have the change deployed. Try to include isolated testing instructions for the PR (i.e. that don’t require using Calypso or WordPress.com) and screenshots to show the expected visual results.
