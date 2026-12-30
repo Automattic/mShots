@@ -110,6 +110,26 @@ const PAGES = {
 		document.body.appendChild(host);
 		host.attachShadow({ mode: 'closed' }).appendChild(rules());
 		</script>`,
+	// the same, after changing the globals and prototypes a page can change
+	"/speculation-clobbered.html": `<script>
+		const remove = Element.prototype.remove;
+		Element.prototype.remove = function() {};
+		Element.prototype.getAttribute = function() { return ''; };
+		Element.prototype.querySelectorAll = function() { return []; };
+		NodeList.prototype.item = function() { return null; };
+		Object.defineProperty(MutationRecord.prototype, 'addedNodes', { get() { return []; } });
+		String.prototype.trim = function() { return ''; };
+		window.HTMLScriptElement = function() {};
+		window.Element = function() {};
+		const s = document.createElement('script');
+		s.type = 'speculationrules';
+		s.textContent = '${SPECULATION("clobbered")}';
+		document.head.appendChild(s);
+		</script>`,
+	// the same, from a shadow root the parser attaches
+	"/speculation-declarative.html": `<div><template shadowrootmode="open">
+		<script type="speculationrules">${SPECULATION("declarative")}</script>
+		</template></div>`,
 	// asks for a page to be rendered ahead of time, from markup scripts can't see
 	"/prerender.html": `<div><template shadowrootmode="closed">
 		<script type="speculationrules">{"prerender":[{"urls":["/prerendered.html"],"eagerness":"immediate"}]}</script>
@@ -313,7 +333,7 @@ test.each([
 	expect(nonGets()).toEqual([]);
 }, 15000);
 
-test.each(["/speculation.html", "/speculation-nested.html", "/speculation-header.html"])("%s doesn't get other pages loaded ahead of time", async (path) => {
+test.each(["/speculation.html", "/speculation-nested.html", "/speculation-header.html", "/speculation-clobbered.html", "/speculation-declarative.html"])("%s doesn't get other pages loaded ahead of time", async (path) => {
 	const result = await snap(path);
 	expect(result.payload.status).toEqual(0);
 	expect(received.filter((r) => r.includes("/sink/") || r.includes("rules.json"))).toEqual([]);
