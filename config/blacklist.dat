@@ -1,9 +1,18 @@
 # This is the blacklist config file for mShots.JS
-# List IPv4 addresses, e.g. xxx.xxx.xxx.xxx
-# List IPv4 masked subnets, e.g. xxx.xxx.xxx.xxx/xx
-# List domain names
-127.0.0.1
-127.0.0.0/8
+#
+# Loopback, private, link-local (incl. cloud metadata), multicast and the other RFC 6890
+# special-purpose ranges are always blocked by lib/blacklist.js; list only extra entries here.
+#
+# One entry per line; blank lines and lines starting with # are ignored.
+#   IPv4 or IPv6 address       e.g. 192.0.2.1, 2001:db8::1
+#   IPv4 or IPv6 CIDR subnet   e.g. 192.0.2.0/24, 2001:db8::/32
+#   Hostname (exact match, case-insensitive, trailing dot ignored)
+#
+# IPv4 rules also match the IPv4-mapped IPv6 form (::ffff:a.b.c.d). Addresses in the
+# well-known NAT64 prefix 64:ff9b::/96 are checked as given and then by the IPv4 address
+# they embed.
+#
+# A reload with any invalid line is rejected and the previous rules stay in force.
+
 # no stats logging for snapshots
 pixel.wp.com
-
